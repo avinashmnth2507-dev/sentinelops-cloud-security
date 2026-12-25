@@ -39,6 +39,7 @@ The local handler and fixture harness exercise the function signature and
 output contract without deployment. Schema agreement checks syntax and
 consistency. Future infrastructure must establish producer provenance,
 restrict invocation and config writers, and supply retry, quarantine,
-durable processing, and result delivery semantics. Pending snapshot hints
-need a future resource-state adapter. Findings can recur when the same
-event is invoked again. [Invocation and retry behavior](https://docs.aws.amazon.com/lambda/latest/dg/invocation-retries.html)
+durable processing, and result delivery semantics. Optional local discovery
+can evaluate pending snapshot hints against a synthetic inventory. Findings
+can recur when the same event is invoked again.
+[ADR 0004](0004-mocked-resource-state-discovery.md) · [Invocation and retry behavior](https://docs.aws.amazon.com/lambda/latest/dg/invocation-retries.html)

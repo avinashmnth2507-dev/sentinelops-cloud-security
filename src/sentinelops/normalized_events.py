@@ -3,7 +3,6 @@
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime
 from hashlib import sha256
 from math import isfinite
 
@@ -13,6 +12,7 @@ from sentinelops.events import (
     EventIdentity,
     Outcome,
     optional_string,
+    parse_timestamp,
     validate_account_id,
     validate_concrete_arn,
 )
@@ -36,10 +36,6 @@ _DETAIL_TYPES = {
 }
 _EVENT_TYPES = frozenset(
     {*_DETAIL_TYPES.values(), "AwsConsoleAction", "AwsServiceEvent"}
-)
-_TIMESTAMP = re.compile(
-    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
-    r"(?:\.[0-9]+)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
 )
 
 
@@ -325,10 +321,5 @@ def _optional_object(record: JSONObject, key: str, path: str) -> JSONObject:
 
 def _timestamp(record: JSONObject, key: str, path: str) -> str:
     value = _required(record, key, path)
-    try:
-        if not _TIMESTAMP.fullmatch(value):
-            raise ValueError
-        datetime.fromisoformat(value)
-    except ValueError as error:
-        raise FixtureError(f"{path}.{key}: expected an RFC 3339 timestamp") from error
+    parse_timestamp(value, f"{path}.{key}")
     return value

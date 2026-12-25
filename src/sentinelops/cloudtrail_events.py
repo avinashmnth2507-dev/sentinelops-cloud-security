@@ -7,6 +7,7 @@ from operator import attrgetter
 from pathlib import Path
 
 from sentinelops.events import (
+    REGION_PATTERN,
     EventIdentity,
     Outcome,
     completed_call_outcome,
@@ -27,10 +28,9 @@ _CLOUDTRAIL_SOURCE = "cloudtrail.amazonaws.com"
 _EVENT_ID = re.compile(r"[A-Za-z0-9_-]+")
 _EVENT_SOURCE = re.compile(r"(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+")
 _EVENT_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
-_REGION = re.compile(r"[a-z]{2}(?:-[a-z]+)+-[0-9]+")
 _ARN_PARTITION = r"aws(?:-[a-z0-9]+)*"
 _TRAIL_ARN = re.compile(
-    rf"arn:{_ARN_PARTITION}:cloudtrail:{_REGION.pattern}:[0-9]{{12}}:trail/(.+)"
+    rf"arn:{_ARN_PARTITION}:cloudtrail:{REGION_PATTERN.pattern}:[0-9]{{12}}:trail/(.+)"
 )
 _TRAIL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{1,126}[A-Za-z0-9]")
 
@@ -88,7 +88,7 @@ def parse_cloudtrail_event(raw: object, path: str) -> CloudTrailEvent:
     if account is not None:
         validate_account_id(account, f"{path}.recipientAccountId")
     region = optional_string(event, "awsRegion", path)
-    if region is not None and not _REGION.fullmatch(region):
+    if region is not None and not REGION_PATTERN.fullmatch(region):
         raise FixtureError(f"{path}.awsRegion: expected an AWS Region identifier")
     outcome, error_code = completed_call_outcome(event, path)
 

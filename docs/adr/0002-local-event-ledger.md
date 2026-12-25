@@ -58,7 +58,9 @@ the new context. [Approval and intake decision](0003-lambda-compatible-event-pro
 A recorded `snapshot_required` status tracks a completed event replay with
 pending resource inspection. The current ledger neither discovers resources
 nor advances snapshot or remediation state. Retain local input if later
-processing needs target hints.
+processing needs target hints. Optional discovery at the single-event handler
+does not read or update the ledger. A successful handler evaluation cannot
+complete a replay entry. [ADR 0004](0004-mocked-resource-state-discovery.md)
 
 The committed event ledger and the CLI's report delivery are separate
 operations. If the process fails between them, the ledger suppresses the

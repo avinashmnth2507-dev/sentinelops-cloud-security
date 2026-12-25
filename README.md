@@ -16,6 +16,7 @@ container runtime.
 - A unified inventory scan and an optional terminal table with severity counts.
 - Offline event replay with per-event findings, snapshot requirements, and optional persistent deduplication.
 - Account-scoped IAM approvals for scan, replay, and a locally tested Lambda-compatible handler.
+- Optional mocked EC2 and S3 resource discovery for the local handler.
 - Synthetic fixtures, pytest policy and CLI tests, and Ruff checks.
 
 ## Scan a fixture
@@ -126,13 +127,32 @@ findings. The other account triggers IAM-003 even though its caller is from
 the approved account. The remaining fixtures exercise multiple findings
 and pending snapshot work.
 
-This handler has been tested locally. AWS deployment, event provenance
-checks, durable processing, and resource discovery are future integration
-work. Set `SENTINELOPS_APPROVALS_FILE` to a trusted
-[account-scoped approval file](docs/approval-schema.md). See the
-[local handler reference](docs/cli.md#local-lambda-invocation) for validation
-and failure behavior.
+Set `SENTINELOPS_APPROVALS_FILE` to a trusted account-scoped approval file.
+The handler and its optional resource discovery run locally. AWS deployment,
+event provenance checks, and durable processing remain future work.
+[Approval schema](docs/approval-schema.md) · [Local handler reference](docs/cli.md#local-lambda-invocation)
 
+### Run the mocked resource discovery examples
+
+```sh
+SENTINELOPS_APPROVALS_FILE=examples/events/lambda/approvals.json \
+SENTINELOPS_SNAPSHOTS_FILE=examples/resource-snapshots/inventory.json \
+  uv run --offline --locked python scripts/invoke_lambda.py \
+  --evaluation-time 2026-04-05T16:00:00Z \
+  examples/events/discovery/{ec2-compliant,ec2-public-ingress,s3-compliant,s3-findings,s3-missing,s3-stale,s3-other-region,s3-denied,s3-provider-error,root-and-ec2-findings}.json
+```
+
+Run the command in Bash from the repository root. The fixtures cover both
+clean and violating configurations, missing and unavailable state, freshness
+and Region failures, and root activity combined with EC2 findings. Omit
+`SENTINELOPS_SNAPSHOTS_FILE` to leave resource inspection pending. Snapshot
+discovery is scoped to single-event processing. Replay, including its
+SQLite ledger, continues to report pending work independently.
+
+The supplied synthetic snapshots simulate resource discovery and do not
+establish real AWS resource state. The fixed evaluation time makes the
+examples reproducible. Normal invocations use the current time.
+[Snapshot schema](docs/snapshot-schema.md) · [Discovery outcomes](docs/cli.md#mocked-resource-discovery)
 
 ## EC2 ingress policies
 

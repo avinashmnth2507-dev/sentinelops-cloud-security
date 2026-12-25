@@ -28,3 +28,6 @@ service integration. Those behaviors require separately authorized validation.
 Optional durable replay state follows the same local-first model with
 standard-library SQLite. [ADR 0002](0002-local-event-ledger.md) records the
 storage and transaction decision.
+
+Optional local resource discovery uses a trusted synthetic inventory and a
+read-only provider contract. [ADR 0004](0004-mocked-resource-state-discovery.md)

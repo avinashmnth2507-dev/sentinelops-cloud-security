@@ -337,17 +337,35 @@ limits, and the post-commit delivery gap.
 `SENTINELOPS_APPROVALS_FILE`. It uses `process_event` to validate one
 synthetic EventBridge envelope, construct the existing replay router, and
 evaluate the same event detectors as replay. The processing function
-accepts trusted approvals and a router factory explicitly. Snapshot-required
-results carry pending work and any target hints. The structured response
-can also carry event findings from the same invocation.
+accepts trusted approvals, a router factory and an optional
+`ResourceSnapshotProvider`. Snapshot-required results carry pending work
+and target hints until discovery evaluates a usable snapshot. The response
+preserves findings from activity checks throughout that work.
 
-The handler runs locally through the conventional Python signature. It
-uses no AWS API, local or distributed ledger, discovery, notification,
-or remediation adapter. The log records processing status, count, and
-correlation identifiers without including event or finding payloads.
+The two-argument handler runs locally without AWS APIs or a ledger. The
+log records processing status, finding counts, and correlation identifiers
+without including event, snapshot, or finding payloads.
 Invalid inputs, invalid configuration, and unexpected failures raise
 exceptions. See the [local handler reference](../cli.md#local-lambda-invocation)
 and [decision record](../adr/0003-lambda-compatible-event-processing.md).
+
+### Mocked resource-state discovery
+
+The handler can select `FixtureSnapshotProvider` through the trusted
+`SENTINELOPS_SNAPSHOTS_FILE` environment variable. After ordinary event
+routing, the discovery evaluator calls the read-only provider contract
+with an exact account, Region, type, and resource ID. A validated capture
+must be within the 24-hour evaluation window and at or after the event
+time. Scope mismatches, stale state, malformed configuration, and provider
+failures leave work pending. No request parameter acts as resource state.
+
+The evaluator runs `NetworkDetector` for EC2 or `S3Detector` for S3.
+Those are the same validators and detectors used for offline scanning.
+The detectors aggregate matching evidence per policy and resource.
+Activity findings keep their provenance, including root activity on the
+same delivery. An evaluated snapshot describes the simulated state at its
+capture time only. The SQLite ledger and both replay modes stay outside
+this lookup path. [Snapshot schema](../snapshot-schema.md) · [Discovery decision](../adr/0004-mocked-resource-state-discovery.md)
 
 ## Planned event intake and evaluation
 
@@ -355,7 +373,7 @@ Future adapters can use the local replay models for CloudTrail activity
 and the existing resource models for AWS Config snapshots. Production intake
 would need to establish provenance, select a retry and failure-handling
 policy, and persist results and snapshot work before acknowledging
-processing. A future snapshot resolver needs trusted resource identity
+processing. A live snapshot provider would need trusted resource identity
 and the correct account and Region access. Durable state and notification
 adapters need explicit ownership of deduplication and delivery retries.
 The local CLI and inventory envelope remain usable as offline fixtures

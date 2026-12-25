@@ -294,15 +294,16 @@ arrays, SQS batches, and HTTP wrappers are outside the contract. Strict
 envelope validation rejects extra top-level keys. Unconsumed fields inside
 `detail` may carry JSON metadata and have no effect on approval decisions.
 
-Configuration comes only from `SENTINELOPS_APPROVALS_FILE`. The application
-loads that trusted UTF-8 file for each invocation. Schema version 1 is
+Approval configuration comes from `SENTINELOPS_APPROVALS_FILE`. The application
+loads that trusted UTF-8 file for each invocation. Approval schema version 1 is
 required, even when the event has no IAM attachment. Supply an explicit
 empty list when no attachments are approved.
 
 The result has an `event` object with CloudTrail event ID, EventBridge
 delivery ID, recipient account, Region, source, and API name. `outcome`
 describes the operation as `success`, `failed`, or `unknown`. `status`
-and `event_checks_evaluated` use the [replay routing semantics](#routing-and-report).
+and `event_checks_evaluated` use the replay routing semantics when
+resource discovery is disabled. [Replay routing](#routing-and-report)
 `findings` uses the scan finding schema. `snapshot_work` is null unless
 state checks remain pending. An S3 hint includes `resource_type` and
 `bucket_name`. An EC2 hint includes `resource_type`, `group_id`, and
@@ -332,3 +333,51 @@ mode. Asynchronous Lambda invocations need a separate durable mechanism
 for consuming successful results and pending work. The local handler opens
 no ledger and evaluates repeated deliveries independently. [Lambda Python handlers](https://docs.aws.amazon.com/lambda/latest/dg/python-handler.html)
 [AWS retry behavior](https://docs.aws.amazon.com/lambda/latest/dg/invocation-retries.html)
+
+### Mocked resource discovery
+
+From the repository root in Bash, run the ten example invocations against
+the trusted inventory at a fixed evaluation time.
+
+```sh
+SENTINELOPS_APPROVALS_FILE=examples/events/lambda/approvals.json \
+SENTINELOPS_SNAPSHOTS_FILE=examples/resource-snapshots/inventory.json \
+  uv run --offline --locked python scripts/invoke_lambda.py \
+  --evaluation-time 2026-04-05T16:00:00Z \
+  examples/events/discovery/{ec2-compliant,ec2-public-ingress,s3-compliant,s3-findings,s3-missing,s3-stale,s3-other-region,s3-denied,s3-provider-error,root-and-ec2-findings}.json
+```
+
+An unset or blank `SENTINELOPS_SNAPSHOTS_FILE` disables discovery. Otherwise
+only successful events routed to `snapshot_required` can run resource
+checks. The handler uses the current UTC time unless the local harness or
+direct processing caller supplies a fixed evaluation time. Every example
+uses synthetic state. [Inventory schema and freshness rules](snapshot-schema.md)
+
+When discovery is configured, the handler adds `origin` to findings
+(`activity` or `resource_state`) and returns `resource_discovery`.
+That field is null when the router did not request a snapshot. Otherwise
+it contains `status`, `finding_count` for resource-state findings, and
+`captured_at` for evaluated or stale snapshots. The capture time is null
+for other outcomes. `event_checks_evaluated` continues to describe
+activity checks. Activity findings precede state findings in the result.
+
+| Discovery status | Meaning |
+| --- | --- |
+| `evaluated_no_findings` | A matching usable snapshot was retrieved and the detector emitted zero findings. |
+| `evaluated_with_findings` | A matching usable snapshot was retrieved and produced one or more findings. |
+| `unresolved_target` | The routed event lacks a usable group ID or bucket name. |
+| `missing_snapshot` | No entry exists for the requested type and ID. |
+| `scope_mismatch` | The type and ID exist only outside the requested account or Region. |
+| `invalid_snapshot` | The inventory is invalid, the returned resource identity or type contradicts the lookup, or the capture time is invalid. |
+| `stale_snapshot` | The capture predates the event or exceeds the 24-hour age limit. |
+| `access_denied` | The fixture simulates denied resource access or the file cannot be read due to permissions. |
+| `provider_error` | The fixture simulates provider failure, the provider raised an exception, or the inventory file could not be read for another reason. |
+
+The evaluated outcomes set the top-level `status` to `evaluated` and
+clear `snapshot_work`. All other attempted discovery outcomes keep
+`snapshot_required` and retain the work hints. An unresolved result can
+still contain activity findings. Logs add `resource_discovery_status`
+(`not_applicable` when discovery was unnecessary), `activity_finding_count`,
+and `resource_state_finding_count`. Logs omit snapshot content and inventory
+paths. These outcomes return normally from the function for local inspection.
+The `sentinelops replay` CLI does not read the discovery environment variable.

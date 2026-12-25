@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 from sentinelops.fixtures import (
@@ -12,6 +13,11 @@ from sentinelops.fixtures import (
 )
 
 _ACCOUNT_ID = re.compile(r"[0-9]{12}")
+REGION_PATTERN = re.compile(r"[a-z]{2}(?:-[a-z]+)+-[0-9]+")
+_TIMESTAMP = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]+)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
+)
 _AWS_ARN = re.compile(
     r"arn:aws(?:-[a-z0-9]+)*:[a-z0-9-]+:[a-z0-9-]*:(?P<account>[0-9]{12}|):[!-~]+"
 )
@@ -42,6 +48,16 @@ def completed_call_outcome(event: JSONObject, path: str) -> tuple[Outcome, str |
 def validate_account_id(value: str, path: str) -> None:
     if not _ACCOUNT_ID.fullmatch(value):
         raise FixtureError(f"{path}: expected a 12-digit account ID")
+
+
+def parse_timestamp(value: object, path: str) -> datetime:
+    timestamp = expect_nonblank_string(value, path)
+    try:
+        if not _TIMESTAMP.fullmatch(timestamp):
+            raise ValueError
+        return datetime.fromisoformat(timestamp)
+    except ValueError as error:
+        raise FixtureError(f"{path}: expected an RFC 3339 timestamp") from error
 
 
 def validate_concrete_arn(value: str, account: str | None, path: str) -> None:

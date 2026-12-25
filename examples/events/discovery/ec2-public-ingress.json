@@ -1,0 +1,52 @@
+{
+  "version": "0",
+  "id": "00000000-0000-4000-8001-000000000002",
+  "source": "aws.ec2",
+  "detail-type": "AWS API Call via CloudTrail",
+  "account": "111122223333",
+  "region": "us-east-1",
+  "time": "2026-04-05T14:08:09Z",
+  "resources": [],
+  "detail": {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "principalId": "AROAEXAMPLEOPS:change-window",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "eventTime": "2026-04-05T14:08:00Z",
+    "eventSource": "ec2.amazonaws.com",
+    "eventName": "AuthorizeSecurityGroupIngress",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8002-000000000002",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "requestParameters": {
+      "groupId": "sg-0123456789abcdef1",
+      "ipPermissions": [
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 22,
+          "ToPort": 22,
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ]
+        }
+      ]
+    },
+    "resources": [
+      {
+        "type": "AWS::EC2::SecurityGroup",
+        "ARN": "arn:aws:ec2:us-east-1:111122223333:security-group/sg-0123456789abcdef1",
+        "accountId": "111122223333"
+      }
+    ]
+  }
+}

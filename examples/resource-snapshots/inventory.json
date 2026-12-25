@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "snapshots": [
+    {
+      "account_id": "111122223333",
+      "region": "us-east-1",
+      "resource_type": "security_group",
+      "resource_id": "sg-0123456789abcdef0",
+      "captured_at": "2026-04-05T15:00:00Z",
+      "configuration": {
+        "GroupId": "sg-0123456789abcdef0",
+        "IpPermissions": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "IpRanges": [
+              {
+                "CidrIp": "0.0.0.0/0"
+              }
+            ]
+          },
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 22,
+            "ToPort": 22,
+            "IpRanges": [
+              {
+                "CidrIp": "10.20.4.0/24"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "account_id": "111122223333",
+      "region": "us-east-1",
+      "resource_type": "security_group",
+      "resource_id": "sg-0123456789abcdef1",
+      "captured_at": "2026-04-05T15:00:00Z",
+      "configuration": {
+        "GroupId": "sg-0123456789abcdef1",
+        "IpPermissions": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 22,
+            "ToPort": 22,
+            "IpRanges": [
+              {
+                "CidrIp": "0.0.0.0/0"
+              }
+            ],
+            "Ipv6Ranges": [
+              {
+                "CidrIpv6": "::/0"
+              }
+            ]
+          },
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 3389,
+            "ToPort": 3389,
+            "IpRanges": [
+              {
+                "CidrIp": "0.0.0.0/0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "account_id": "111122223333",
+      "region": "us-east-1",
+      "resource_type": "security_group",
+      "resource_id": "sg-0123456789abcdef2",
+      "captured_at": "2026-04-05T15:00:00Z",
+      "configuration": {
+        "GroupId": "sg-0123456789abcdef2",
+        "IpPermissions": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 22,
+            "ToPort": 22,
+            "IpRanges": [
+              {
+                "CidrIp": "0.0.0.0/0"
+              }
+            ]
+          },
+          {
+            "IpProtocol": "-1",
+            "Ipv6Ranges": [
+              {
+                "CidrIpv6": "::/0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "account_id": "111122223333",
+      "region": "us-east-1",
+      "resource_type": "s3_bucket",
+      "resource_id": "sentinelops-example-audit-archive",
+      "captured_at": "2026-04-05T15:00:00Z",
+      "configuration": {
+        "BucketName": "sentinelops-example-audit-archive",
+        "PolicyStatus": {
+          "IsPublic": false
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "Versioning": {
+          "Status": "Enabled"
+        }
+      }
+    },
+    {
+      "account_id": "111122223333",
+      "region": "us-east-1",
+      "resource_type": "s3_bucket",
+      "resource_id": "sentinelops-example-legacy-media",
+      "captured_at": "2026-04-05T15:00:00Z",
+      "configuration": {
+        "BucketName": "sentinelops-example-legacy-media",
+        "PolicyStatus": {
+          "IsPublic": true
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": false,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": false
+        },
+        "Versioning": {
+          "Status": "Suspended"
+        }
+      }
+    },
+    {
+      "account_id": "111122223333",
+      "region": "us-east-1",
+      "resource_type": "s3_bucket",
+      "resource_id": "sentinelops-example-stale",
+      "captured_at": "2026-04-04T14:00:00Z",
+      "configuration": {
+        "BucketName": "sentinelops-example-stale",
+        "PolicyStatus": {
+          "IsPublic": false
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "Versioning": {
+          "Status": "Enabled"
+        }
+      }
+    },
+    {
+      "account_id": "111122223333",
+      "region": "us-west-2",
+      "resource_type": "s3_bucket",
+      "resource_id": "sentinelops-example-other-region",
+      "captured_at": "2026-04-05T15:00:00Z",
+      "configuration": {
+        "BucketName": "sentinelops-example-other-region",
+        "PolicyStatus": {
+          "IsPublic": false
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "Versioning": {
+          "Status": "Enabled"
+        }
+      }
+    },
+    {
+      "account_id": "111122223333",
+      "region": "us-east-1",
+      "resource_type": "s3_bucket",
+      "resource_id": "sentinelops-example-denied",
+      "failure": "access_denied"
+    },
+    {
+      "account_id": "111122223333",
+      "region": "us-east-1",
+      "resource_type": "s3_bucket",
+      "resource_id": "sentinelops-example-provider-error",
+      "failure": "provider_error"
+    }
+  ]
+}
