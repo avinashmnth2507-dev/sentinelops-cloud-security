@@ -3,7 +3,7 @@
 import argparse
 import json
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 
@@ -13,11 +13,18 @@ from sentinelops.detectors.cloudtrail import CloudTrailDetector
 from sentinelops.detectors.iam import IAMEventDetector, IAMPolicyDetector
 from sentinelops.detectors.network import NetworkDetector
 from sentinelops.detectors.s3 import S3Detector
-from sentinelops.findings import Detector
+from sentinelops.findings import Finding
 from sentinelops.fixtures import FixtureError
-from sentinelops.iam_events import load_attachment_approvals, load_iam_events
+from sentinelops.iam_events import (
+    Attachment,
+    load_attachment_approvals,
+    load_iam_events,
+)
 from sentinelops.iam_policies import load_iam_policies
+from sentinelops.inventory import load_inventory
+from sentinelops.reporting import render_table
 from sentinelops.s3_buckets import load_s3_buckets
+from sentinelops.scanner import detect_all, scan_inventory
 from sentinelops.security_groups import load_security_groups
 
 
@@ -37,59 +44,73 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     scan.add_argument(
         "--resource-type",
-        choices=("security-group", "s3", "iam-policy", "iam-event", "cloudtrail-event"),
+        choices=(
+            "security-group",
+            "s3",
+            "iam-policy",
+            "iam-event",
+            "cloudtrail-event",
+            "inventory",
+        ),
         default="security-group",
         help="Resource fixture type (default: security-group).",
     )
     scan.add_argument(
         "--approvals",
         type=Path,
-        help="Trusted local JSON allowlist for iam-event scans.",
+        help="Trusted local JSON allowlist for iam-event and inventory scans.",
+    )
+    scan.add_argument(
+        "--format",
+        choices=("json", "table"),
+        default="json",
+        help="Output format (default: json).",
     )
     args = parser.parse_args(argv)
-    if args.command == "scan":
-        if args.resource_type == "iam-event":
-            if args.approvals is None:
-                scan.error(
-                    "--approvals is required for IAM event approval configuration"
-                )
-            try:
-                approvals = load_attachment_approvals(args.approvals)
-            except FixtureError as error:
-                print(f"sentinelops scan: {error}", file=sys.stderr)
-                return 2
-            return _scan(args.input, load_iam_events, IAMEventDetector(approvals))
-        if args.approvals is not None:
-            scan.error("--approvals is only valid with --resource-type iam-event")
-        if args.resource_type == "cloudtrail-event":
-            return _scan(args.input, load_cloudtrail_events, CloudTrailDetector())
-        if args.resource_type == "iam-policy":
-            return _scan(args.input, load_iam_policies, IAMPolicyDetector())
-        if args.resource_type == "s3":
-            return _scan(args.input, load_s3_buckets, S3Detector())
-        return _scan(args.input, load_security_groups, NetworkDetector())
-    parser.print_help()
-    return 0
+    if args.command != "scan":
+        parser.print_help()
+        return 0
 
+    approvals: frozenset[Attachment] = frozenset()
+    if args.resource_type in ("iam-event", "inventory"):
+        if args.approvals is None:
+            scan.error("--approvals is required for IAM event approval configuration")
+        try:
+            approvals = load_attachment_approvals(args.approvals)
+        except FixtureError as error:
+            print(f"sentinelops scan: {error}", file=sys.stderr)
+            return 2
+    elif args.approvals is not None:
+        scan.error(
+            "--approvals is only valid with --resource-type iam-event or inventory"
+        )
 
-def _scan[ResourceT, EvidenceT](
-    path: Path,
-    load: Callable[[Path], tuple[ResourceT, ...]],
-    detector: Detector[ResourceT, EvidenceT],
-) -> int:
     try:
-        resources = load(path)
+        findings = _collect_findings(args.resource_type, args.input, approvals)
     except (FixtureError, OSError, UnicodeError) as error:
-        print(f"sentinelops scan: {path}: {error}", file=sys.stderr)
+        print(f"sentinelops scan: {args.input}: {error}", file=sys.stderr)
         return 2
-
-    findings = [
-        asdict(finding)
-        for resource in resources
-        for finding in detector.detect(resource)
-    ]
-    print(json.dumps(findings, indent=2))
+    if args.format == "table":
+        print(render_table(findings))
+    else:
+        print(json.dumps([asdict(finding) for finding in findings], indent=2))
     return 1 if findings else 0
+
+
+def _collect_findings(
+    resource_type: str, path: Path, approvals: frozenset[Attachment]
+) -> tuple[Finding[object], ...]:
+    if resource_type == "inventory":
+        return scan_inventory(load_inventory(path), approvals)
+    if resource_type == "iam-event":
+        return tuple(detect_all(load_iam_events(path), IAMEventDetector(approvals)))
+    if resource_type == "cloudtrail-event":
+        return tuple(detect_all(load_cloudtrail_events(path), CloudTrailDetector()))
+    if resource_type == "iam-policy":
+        return tuple(detect_all(load_iam_policies(path), IAMPolicyDetector()))
+    if resource_type == "s3":
+        return tuple(detect_all(load_s3_buckets(path), S3Detector()))
+    return tuple(detect_all(load_security_groups(path), NetworkDetector()))
 
 
 if __name__ == "__main__":

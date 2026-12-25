@@ -70,16 +70,20 @@ def parse_unique_records[RecordT](
     parse: Callable[[object, str], RecordT],
     identify: Callable[[RecordT], str],
     record_kind: str,
+    *,
+    path: str = "$",
 ) -> tuple[RecordT, ...]:
     """Validate an object or array and return unique records in identifier order."""
     if not isinstance(raw, list):
-        return (parse(raw, "$"),)
+        return (parse(raw, path),)
 
     records: dict[str, RecordT] = {}
     for index, entry in enumerate(raw):
-        path = f"$[{index}]"
-        record = parse(entry, path)
+        entry_path = f"{path}[{index}]"
+        record = parse(entry, entry_path)
         identifier = identify(record)
         if records.setdefault(identifier, record) != record:
-            raise FixtureError(f"{path}: conflicting {record_kind} for {identifier!r}")
+            raise FixtureError(
+                f"{entry_path}: conflicting {record_kind} for {identifier!r}"
+            )
     return tuple(records[identifier] for identifier in sorted(records))

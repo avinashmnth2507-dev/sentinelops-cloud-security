@@ -43,11 +43,16 @@ class IAMPolicy:
 
 
 def load_iam_policies(path: Path) -> tuple[IAMPolicy, ...]:
+    return parse_iam_policies(load_json_fixture(path))
+
+
+def parse_iam_policies(raw: object, *, path: str = "$") -> tuple[IAMPolicy, ...]:
     return parse_unique_records(
-        load_json_fixture(path),
+        raw,
         _parse_policy,
         attrgetter("policy_id"),
         "policy snapshots",
+        path=path,
     )
 
 

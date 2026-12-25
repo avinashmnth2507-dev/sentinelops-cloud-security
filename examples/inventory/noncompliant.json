@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "security_groups": [
+    {
+      "GroupId": "sg-0fedcba9876543210",
+      "GroupName": "legacy-services",
+      "Description": "Legacy test host with unrestricted inbound access",
+      "VpcId": "vpc-0123456789abcdef0",
+      "IpPermissions": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "Ipv6Ranges": [
+            {
+              "CidrIpv6": "::/0"
+            }
+          ]
+        },
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 22,
+          "ToPort": 22,
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "GroupId": "sg-0123456789abcdef0",
+      "GroupName": "remote-admin",
+      "Description": "Remote administration ports exposed to unrestricted sources",
+      "VpcId": "vpc-0123456789abcdef0",
+      "IpPermissions": [
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 22,
+          "ToPort": 22,
+          "IpRanges": [
+            {
+              "CidrIp": "10.20.4.0/24",
+              "Description": "Admin subnet"
+            },
+            {
+              "CidrIp": "0.0.0.0/0",
+              "Description": "Temporary vendor access"
+            }
+          ],
+          "Ipv6Ranges": [
+            {
+              "CidrIpv6": "::/0"
+            }
+          ]
+        },
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 3380,
+          "ToPort": 3390,
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "s3_buckets": [
+    {
+      "BucketName": "sentinelops-example-legacy-media",
+      "PolicyStatus": {
+        "IsPublic": true
+      },
+      "PublicAccessBlockConfiguration": {
+        "BlockPublicAcls": true,
+        "IgnorePublicAcls": false,
+        "BlockPublicPolicy": true,
+        "RestrictPublicBuckets": false
+      },
+      "Versioning": {
+        "Status": "Suspended"
+      }
+    },
+    {
+      "BucketName": "sentinelops-example-imports",
+      "PolicyStatus": {
+        "IsPublic": false
+      },
+      "PublicAccessBlockConfiguration": {
+        "BlockPublicAcls": true,
+        "IgnorePublicAcls": true,
+        "BlockPublicPolicy": true,
+        "RestrictPublicBuckets": true
+      },
+      "Versioning": {
+        "Status": "Unversioned"
+      }
+    }
+  ],
+  "iam_policies": [
+    {
+      "PolicyId": "LegacyDeployment",
+      "PolicyDocument": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "ListArtifacts",
+            "Effect": "Allow",
+            "Action": "s3:ListBucket",
+            "Resource": "arn:aws:s3:::sentinelops-example-artifacts"
+          },
+          {
+            "Sid": "LegacyWildcard",
+            "Effect": "Allow",
+            "Action": [
+              "s3:GetObject",
+              "*"
+            ],
+            "Resource": [
+              "*"
+            ]
+          },
+          {
+            "Sid": "DenyIamChanges",
+            "Effect": "Deny",
+            "Action": "iam:*",
+            "Resource": "*"
+          }
+        ]
+      }
+    },
+    {
+      "PolicyId": "EmergencyAccess",
+      "PolicyDocument": {
+        "Version": "2012-10-17",
+        "Statement": {
+          "Effect": "Allow",
+          "Action": "*",
+          "Resource": "*"
+        }
+      }
+    }
+  ],
+  "iam_events": [
+    {
+      "eventID": "22222222-2222-4222-8222-222222222223",
+      "eventTime": "2026-04-03T11:10:00Z",
+      "eventSource": "iam.amazonaws.com",
+      "eventName": "AttachGroupPolicy",
+      "userIdentity": {
+        "type": "IAMUser",
+        "accountId": "111122223333"
+      },
+      "requestParameters": {
+        "groupName": "ReleaseOperators",
+        "policyArn": "arn:aws:iam::aws:policy/PowerUserAccess"
+      },
+      "responseElements": null
+    },
+    {
+      "eventID": "22222222-2222-4222-8222-222222222221",
+      "eventTime": "2026-04-03T11:00:00Z",
+      "eventSource": "s3.amazonaws.com",
+      "eventName": "ListBuckets",
+      "userIdentity": {
+        "type": "Root",
+        "accountId": "111122223333",
+        "arn": "arn:aws:iam::111122223333:root",
+        "principalId": "111122223333"
+      }
+    },
+    {
+      "eventID": "22222222-2222-4222-8222-222222222222",
+      "eventTime": "2026-04-03T11:02:00Z",
+      "eventSource": "iam.amazonaws.com",
+      "eventName": "AttachRolePolicy",
+      "userIdentity": {
+        "type": "Root",
+        "accountId": "111122223333"
+      },
+      "requestParameters": {
+        "roleName": "LegacyDeployment",
+        "policyArn": "arn:aws:iam::aws:policy/AdministratorAccess"
+      },
+      "errorCode": "AccessDenied",
+      "errorMessage": "The policy attachment request was denied."
+    }
+  ],
+  "cloudtrail_events": [
+    {
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "AROAEXAMPLEAUDITROLE:change-window",
+        "arn": "arn:aws:sts::111122223333:assumed-role/AuditOperator/change-window",
+        "accountId": "111122223333"
+      },
+      "eventTime": "2026-04-05T14:02:00Z",
+      "eventSource": "cloudtrail.amazonaws.com",
+      "eventName": "DeleteTrail",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.20",
+      "requestParameters": {
+        "name": "arn:aws:cloudtrail:us-east-1:111122223333:trail/retired-audit"
+      },
+      "responseElements": null,
+      "eventID": "44444444-4444-4444-8444-000000000002",
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management"
+    },
+    {
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "AROAEXAMPLEAUDITROLE:change-window",
+        "arn": "arn:aws:sts::111122223333:assumed-role/AuditOperator/change-window",
+        "accountId": "111122223333"
+      },
+      "eventTime": "2026-04-05T14:01:00Z",
+      "eventSource": "cloudtrail.amazonaws.com",
+      "eventName": "StopLogging",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.20",
+      "requestParameters": {
+        "name": "organization-audit"
+      },
+      "responseElements": null,
+      "eventID": "44444444-4444-4444-8444-000000000001",
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management"
+    }
+  ]
+}

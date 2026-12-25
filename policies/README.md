@@ -4,6 +4,12 @@ The initial catalogue contains twelve implemented policies. Each policy
 evaluates supplied local fixtures. The scanner does not consume live
 CloudTrail, EventBridge, or AWS API data.
 
+The `inventory` scan runs this same catalogue across its five required
+sections. The scan modes below identify the standalone detector and the
+record shape used in the corresponding inventory section. Severity,
+evidence, and recommendations come from those detectors in both scan modes.
+Results apply to the supplied records and time of observation.
+
 | Policy | Severity | Scan mode | Condition |
 | --- | --- | --- | --- |
 | NET-001 | HIGH | `security-group` | IPv4 ingress from `0.0.0.0/0` permits TCP port 22. |
@@ -29,5 +35,5 @@ identity details when available. A successful operation does not establish
 current account logging status, whether other trails are operating, or
 whether an administrator authorized the operation.
 
-For usage and fixture details, see the [README](../README.md) and
+For usage and fixture details, see the [CLI reference](../docs/cli.md) and
 [architecture overview](../docs/architecture/overview.md).

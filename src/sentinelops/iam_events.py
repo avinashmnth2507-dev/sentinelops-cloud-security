@@ -59,8 +59,12 @@ class IAMEvent:
 
 
 def load_iam_events(path: Path) -> tuple[IAMEvent, ...]:
+    return parse_iam_events(load_json_fixture(path))
+
+
+def parse_iam_events(raw: object, *, path: str = "$") -> tuple[IAMEvent, ...]:
     return parse_unique_records(
-        load_json_fixture(path), _parse_event, attrgetter("event_id"), "events"
+        raw, _parse_event, attrgetter("event_id"), "events", path=path
     )
 
 

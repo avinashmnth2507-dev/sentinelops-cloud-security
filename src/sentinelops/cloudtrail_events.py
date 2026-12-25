@@ -57,8 +57,14 @@ class CloudTrailEvent:
 
 
 def load_cloudtrail_events(path: Path) -> tuple[CloudTrailEvent, ...]:
+    return parse_cloudtrail_events(load_json_fixture(path))
+
+
+def parse_cloudtrail_events(
+    raw: object, *, path: str = "$"
+) -> tuple[CloudTrailEvent, ...]:
     return parse_unique_records(
-        load_json_fixture(path), _parse_event, attrgetter("event_id"), "events"
+        raw, _parse_event, attrgetter("event_id"), "events", path=path
     )
 
 

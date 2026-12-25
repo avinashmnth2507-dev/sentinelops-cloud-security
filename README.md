@@ -13,12 +13,15 @@ container runtime.
 - Installable Python 3.12 package and CLI with help and version commands.
 - Deterministic JSON findings for twelve policies covering EC2 ingress, S3 storage, IAM,
   and CloudTrail logging.
+- A unified inventory scan and an optional terminal table with severity counts.
 - Synthetic fixtures, pytest policy and CLI tests, and Ruff checks.
 
 ## Scan a fixture
 
 ```sh
 make setup
+uv run --offline --locked sentinelops scan --resource-type inventory --input examples/inventory/noncompliant.json --approvals examples/events/iam/approvals.json
+uv run --offline --locked sentinelops scan --resource-type inventory --input examples/inventory/noncompliant.json --approvals examples/events/iam/approvals.json --format table
 uv run --offline --locked sentinelops scan --input examples/security-groups/compliant.json
 uv run --offline --locked sentinelops scan --input examples/security-groups/noncompliant.json
 uv run --offline --locked sentinelops scan --resource-type s3 --input examples/s3-buckets/compliant.json
@@ -27,16 +30,24 @@ uv run --offline --locked sentinelops scan --resource-type s3 --input examples/s
 uv run --offline --locked sentinelops scan --resource-type s3 --input examples/s3-buckets/malformed.json
 ```
 
-The default resource type is `security-group`. Compliant fixtures print
-`[]`. Successful scans write a JSON array to stdout. Each finding contains
+The default resource type is `security-group` and the default format is JSON.
+A scan with zero findings prints `[]` in JSON. Each finding contains
 `policy_id`, `severity`, `resource_id`,
 `description`, `evidence`, and `recommended_action`.
+
+The unified scanner runs all five detectors over the records you supply.
+Inventory schema version 1 requires arrays for security groups, S3 buckets,
+IAM policies, IAM events, and CloudTrail events. It also requires a separate
+trusted approval file. The example covers all twelve policy IDs.
+An empty section represents zero supplied records. Zero findings describes
+the supplied data only. See the [CLI reference](docs/cli.md) for the schema,
+ordering, and examples.
 
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Scan completed with zero findings. Help and version also exit with `0`. |
 | `1` | Scan completed with one or more findings. |
-| `2` | Invalid command usage, unreadable file, or invalid or incomplete fixture. Errors go to stderr and produce no findings output. |
+| `2` | Invalid command usage, unreadable file, invalid fixture, or invalid approval configuration. Errors go to stderr and stdout is empty. |
 
 ## EC2 ingress policies
 
@@ -192,7 +203,11 @@ make test
 uv run --offline --locked pytest --cov=sentinelops --cov-branch --cov-report=term-missing
 make lint
 make format-check
+make evidence
 ```
+
+After setup, `make evidence` runs the test suite with branch coverage, Ruff
+lint and formatting checks, and the Git whitespace check offline.
 
 See the [policy catalogue](policies/README.md), the
 [architecture overview](docs/architecture/overview.md), the

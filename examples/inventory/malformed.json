@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "security_groups": [
+    {
+      "GroupId": "sg-0fedcba9876543210",
+      "GroupName": "legacy-services",
+      "Description": "Legacy test host with unrestricted inbound access",
+      "VpcId": "vpc-0123456789abcdef0",
+      "IpPermissions": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "Ipv6Ranges": [
+            {
+              "CidrIpv6": "::/0"
+            }
+          ]
+        },
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 22,
+          "ToPort": 22,
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "s3_buckets": [],
+  "iam_policies": [],
+  "iam_events": [],
+  "cloudtrail_events": [
+    {
+      "eventID": "missing-target",
+      "eventSource": "cloudtrail.amazonaws.com",
+      "eventName": "StopLogging"
+    }
+  ]
+}

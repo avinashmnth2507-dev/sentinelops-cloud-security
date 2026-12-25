@@ -37,22 +37,24 @@ def load_security_groups(path: Path) -> tuple[SecurityGroup, ...]:
     return parse_security_groups(load_json_fixture(path))
 
 
-def parse_security_groups(raw: object) -> tuple[SecurityGroup, ...]:
+def parse_security_groups(raw: object, *, path: str = "$") -> tuple[SecurityGroup, ...]:
     """Normalize a group object, group array, or DescribeSecurityGroups response."""
     if isinstance(raw, dict) and "SecurityGroups" in raw:
         if "GroupId" in raw or "IpPermissions" in raw:
-            raise FixtureError("$: ambiguous group object and SecurityGroups response")
+            raise FixtureError(
+                f"{path}: ambiguous group object and SecurityGroups response"
+            )
         if raw.get("NextToken") is not None:
-            raise FixtureError("$.NextToken: use a complete, unpaginated fixture")
-        group_path = "$.SecurityGroups"
+            raise FixtureError(f"{path}.NextToken: use a complete, unpaginated fixture")
+        group_path = f"{path}.SecurityGroups"
         entries = expect_array(raw["SecurityGroups"], group_path)
     elif isinstance(raw, list):
-        group_path = "$"
+        group_path = path
         entries = raw
     elif isinstance(raw, dict):
-        return (_parse_group(raw, "$"),)
+        return (_parse_group(raw, path),)
     else:
-        raise FixtureError("$: expected a security group object or array")
+        raise FixtureError(f"{path}: expected a security group object or array")
 
     groups: dict[str, list[IngressPermission]] = {}
     for index, entry in enumerate(entries):

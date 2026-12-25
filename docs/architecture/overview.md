@@ -5,13 +5,37 @@
 All scan modes share the UTF-8 JSON loader, the typed
 `Detector[Resource, Evidence]` contract, and immutable `Finding` and
 `Severity` models. The CLI loads and validates the entire fixture before
-evaluation. It writes a JSON array to stdout with exit code 0 for no findings
+evaluation. It writes findings to stdout as JSON by default or as a terminal
+table with severity counts. It exits with code 0 for no findings
 or 1 for findings. Invalid or unavailable fixture data, unreadable input, and
 usage errors produce diagnostics on stderr and exit code 2 with empty stdout.
 Fixture validation rejects duplicate JSON keys. The scanner implements all
 twelve policies in the [initial catalogue](../../policies/README.md) and
 performs detection only. The CLI reads supplied local fixtures. It does not
 consume live CloudTrail, EventBridge, or AWS API data.
+
+### Unified inventory
+
+The [version 1 inventory envelope](../cli.md#inventory-schema-version-1)
+requires five sections. The inventory loader reads the file once, validates
+the envelope, and passes the section arrays to the same parsers used by the
+single-service modes. The CLI validates the separate trusted IAM attachment
+allowlist before evaluation, including when the IAM event array is empty.
+
+The orchestrator receives a typed inventory and invokes
+`NetworkDetector`, `S3Detector`, `IAMPolicyDetector`, `IAMEventDetector`,
+and `CloudTrailDetector` in section order. Each detector keeps its own
+identifier and finding order. The orchestrator keeps the first instance of
+each identical finding. Finding equality includes policy ID and evidence,
+so an event can trigger multiple policies and distinct event IDs targeting
+the same trail can each produce findings. Each event section validates and
+deduplicates its records independently. For example, a CloudTrail logging
+event supplied in both sections may trigger an IAM root activity finding
+and a CloudTrail logging finding.
+
+Scope, completeness, and provenance depend on the snapshots and completed
+events supplied by the operator. Static snapshots supply the observed
+configuration and events describe recorded activity. The scan runs offline.
 
 ### EC2 security groups
 
@@ -174,7 +198,7 @@ uv run --offline --locked sentinelops scan --resource-type iam-event --input exa
 
 #### Attachment approval configuration
 
-Every `iam-event` scan requires an explicit `--approvals` path. Use a trusted
+Every `iam-event` and `inventory` scan requires an explicit `--approvals` path. Use a trusted
 file maintained independently of event producers. Its sole top-level field
 is `ApprovedAttachments`. Each entry has exactly `PrincipalType` (`Role`,
 `User`, or `Group`), `PrincipalName` (an IAM name without a path), and
@@ -240,6 +264,12 @@ authenticate fixture provenance or check current log delivery. Recommendations
 are for operator review. The scanner performs no remediation.
 
 ## Planned event intake and evaluation
+
+Future adapters can validate and normalize intake records into the same
+detector models for AWS Config snapshots or CloudTrail activity. A future
+ingestion pipeline will handle routing, provenance, and retries before
+calling the detectors. The local CLI and inventory envelope remain usable
+as offline fixtures for that work.
 
 1. AWS Config configuration item changes arrive through Amazon EventBridge.
    Rules route selected resource events to an Amazon SQS queue for buffering.

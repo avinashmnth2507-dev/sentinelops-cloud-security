@@ -38,18 +38,18 @@ def load_s3_buckets(path: Path) -> tuple[S3Bucket, ...]:
     return parse_s3_buckets(load_json_fixture(path))
 
 
-def parse_s3_buckets(raw: object) -> tuple[S3Bucket, ...]:
+def parse_s3_buckets(raw: object, *, path: str = "$") -> tuple[S3Bucket, ...]:
     """Normalize a single bucket or bucket array in resource ID order."""
     if not isinstance(raw, list):
-        return (_parse_bucket(raw, "$"),)
+        return (_parse_bucket(raw, path),)
 
     buckets: dict[str, S3Bucket] = {}
     for index, entry in enumerate(raw):
-        path = f"$[{index}]"
-        bucket = _parse_bucket(entry, path)
+        entry_path = f"{path}[{index}]"
+        bucket = _parse_bucket(entry, entry_path)
         if buckets.setdefault(bucket.resource_id, bucket) != bucket:
             raise FixtureError(
-                f"{path}: conflicting snapshots for {bucket.resource_id!r}"
+                f"{entry_path}: conflicting snapshots for {bucket.resource_id!r}"
             )
     return tuple(buckets[name] for name in sorted(buckets))
 
