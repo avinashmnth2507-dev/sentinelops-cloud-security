@@ -297,7 +297,46 @@ for the supported formats.
 - `replay` reports results per unique event, including separate status,
   whether an event detector ran, and the resulting findings. No AWS calls,
   deployment, notifications, or remediation occur. Input provenance is
-  supplied by the operator. Deduplication lasts only for the input batch.
+  supplied by the operator.
+
+### Local event ledger
+
+Stateless replay uses the validated batch alone. Persistent replay takes an
+`EventLedger` protocol from `event_ledger`, with an atomic transaction that
+supports key lookup and record insertion. The CLI constructs
+`SQLiteEventLedger`. Replay owns routing, fingerprint comparison, and report
+assembly. A future DynamoDB adapter would need to preserve isolation across
+the entire batch and the same commit and error semantics.
+
+SQLite uses a SentinelOps `application_id` and schema `user_version` 1.
+The `evaluation_context` singleton stores a replay semantics version and a
+SHA-256 fingerprint of sorted, validated approval tuples. The
+`processed_events` table uses `(recipient_account, region, event_id)` as its
+composite primary key and stores the SHA-256 fingerprint of canonical
+CloudTrail JSON, the routing status, and whether event checks ran. Its
+context is implicit in the singleton. Payloads, caller details, delivery
+metadata, resource hints, approval tuples, and findings stay out of the
+database. The approval tuple still matches principal type, name, and policy
+ARN without recipient-account scoping.
+
+After validating the whole input and approval file, replay opens a single
+`BEGIN IMMEDIATE` transaction. Schema initialization, context checks,
+existing-record lookups, local detector evaluation, and inserts share that
+transaction. Every fingerprint conflict is checked before routing. SQLite
+serializes writers, so a concurrent replay either waits and observes the
+committed results or fails after the busy timeout. Evaluation, insertion, or
+commit failures roll back staged changes. A failed first run can leave an
+empty database file for retry. Persistent replay builds the response from
+committed outcomes and emits findings only for newly evaluated events.
+
+An entry indicates that replay classified the event and ran applicable event
+checks. `snapshot_required` records still need resource-state inspection,
+including when the CLI reports `previously_processed`. A later stage can
+query the status by event identity and use retained input or report records
+for target hints. The current replay has no snapshot completion transition.
+Each report counts pending work only for its submitted batch. See the
+[ledger decision record](../adr/0002-local-event-ledger.md) for versioning,
+limits, and the post-commit delivery gap.
 
 ## Planned event intake and evaluation
 

@@ -24,3 +24,7 @@ Developers can run the CLI, tests, and static checks with local Python tooling.
 The first dependency sync may require network access to the package index.
 Local checks cannot establish AWS event delivery, IAM behavior, or cloud
 service integration. Those behaviors require separately authorized validation.
+
+Optional durable replay state follows the same local-first model with
+standard-library SQLite. [ADR 0002](0002-local-event-ledger.md) records the
+storage and transaction decision.

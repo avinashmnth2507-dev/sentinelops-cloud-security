@@ -14,7 +14,7 @@ container runtime.
 - Deterministic JSON findings for twelve policies covering EC2 ingress, S3 storage, IAM,
   and CloudTrail logging.
 - A unified inventory scan and an optional terminal table with severity counts.
-- Offline event replay with per-event findings, snapshot requirements, and batch deduplication.
+- Offline event replay with per-event findings, snapshot requirements, and optional persistent deduplication.
 - Synthetic fixtures, pytest policy and CLI tests, and Ruff checks.
 
 ## Scan a fixture
@@ -67,11 +67,45 @@ example still reports an S3 change that needs a snapshot. Replay exit codes
 are `0` for zero findings, `1` for findings, and `2` for input, approval, or
 usage errors.
 
-Replay runs offline using a separate trusted approval file and in-memory
-deduplication for one batch. Live EventBridge ingestion, Lambda deployment,
-resource discovery, and account-wide compliance assessment are outside
-the scope of replay. See the [CLI reference](docs/cli.md#replay) for the
-input and report formats and approval limitations.
+Without `--state-db`, replay deduplicates within the input batch. Add
+`--state-db PATH` to reuse a local SQLite ledger across invocations under
+the same replay semantics and trusted approvals.
+
+### Persistent replay demo
+
+Run the mixed batch twice against a fresh ledger. The two JSON reports
+include the full per-event results.
+
+```sh
+demo_dir=$(mktemp -d /tmp/sentinelops-replay.XXXXXX)
+first_exit=0
+uv run --offline --locked sentinelops replay \
+  --input examples/events/replay/mixed.json \
+  --approvals examples/events/iam/approvals.json \
+  --state-db "$demo_dir/replay.sqlite3" > "$demo_dir/first.json" || first_exit=$?
+second_exit=0
+uv run --offline --locked sentinelops replay \
+  --input examples/events/replay/mixed.json \
+  --approvals examples/events/iam/approvals.json \
+  --state-db "$demo_dir/replay.sqlite3" > "$demo_dir/second.json" || second_exit=$?
+printf 'First exit %s\nSecond exit %s\n' "$first_exit" "$second_exit"
+```
+
+| Report statistic | First run | Second run |
+| --- | ---: | ---: |
+| `input_events` | 12 | 12 |
+| `in_batch_duplicates` | 1 | 1 |
+| `previously_processed_events` | 0 | 11 |
+| `newly_evaluated_events` | 11 | 0 |
+| `new_event_checks_evaluated` | 8 | 0 |
+| `newly_emitted_findings` | 8 | 0 |
+| `unresolved_snapshot_required_events` | 2 | 2 |
+| Exit code | 1 | 0 |
+
+The same two EC2 and S3 records still require resource snapshots on the
+second run. Persistent replay also exits `2` for ledger, context, conflict,
+or evaluation errors. See the [CLI reference](docs/cli.md#persistent-replay)
+for report fields, approval scope, and recovery considerations.
 
 ## EC2 ingress policies
 

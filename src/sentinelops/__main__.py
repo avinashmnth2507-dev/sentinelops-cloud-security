@@ -13,6 +13,7 @@ from sentinelops.detectors.cloudtrail import CloudTrailDetector
 from sentinelops.detectors.iam import IAMEventDetector, IAMPolicyDetector
 from sentinelops.detectors.network import NetworkDetector
 from sentinelops.detectors.s3 import S3Detector
+from sentinelops.event_ledger import LedgerError
 from sentinelops.findings import Finding
 from sentinelops.fixtures import FixtureError
 from sentinelops.iam_events import (
@@ -22,11 +23,18 @@ from sentinelops.iam_events import (
 )
 from sentinelops.iam_policies import load_iam_policies
 from sentinelops.inventory import load_inventory
-from sentinelops.replay import replay_events
+from sentinelops.replay import (
+    PersistentReplayReport,
+    ReplayEvaluationError,
+    ReplayReport,
+    replay_events,
+    replay_persistent_events,
+)
 from sentinelops.reporting import render_table
 from sentinelops.s3_buckets import load_s3_buckets
 from sentinelops.scanner import detect_all, scan_inventory
 from sentinelops.security_groups import load_security_groups
+from sentinelops.sqlite_ledger import SQLiteEventLedger
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -76,9 +84,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     replay.add_argument(
         "--approvals", required=True, type=Path, help="Trusted local JSON allowlist."
     )
+    replay.add_argument(
+        "--state-db", type=Path, help="Optional local SQLite event ledger path."
+    )
     args = parser.parse_args(argv)
     if args.command == "replay":
-        return _run_replay(args.input, args.approvals)
+        return _run_replay(args.input, args.approvals, args.state_db)
     if args.command != "scan":
         parser.print_help()
         return 0
@@ -109,15 +120,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 1 if findings else 0
 
 
-def _run_replay(path: Path, approvals_path: Path) -> int:
+def _run_replay(path: Path, approvals_path: Path, state_db: Path | None) -> int:
+    report: ReplayReport | PersistentReplayReport
     try:
         approvals = load_attachment_approvals(approvals_path)
-        report = replay_events(path, approvals)
-    except (FixtureError, OSError, UnicodeError) as error:
+        if state_db is None:
+            report = replay_events(path, approvals)
+            findings = report.statistics.findings
+        else:
+            report = replay_persistent_events(
+                path, approvals, SQLiteEventLedger(state_db)
+            )
+            findings = report.statistics.newly_emitted_findings
+    except (
+        FixtureError,
+        OSError,
+        UnicodeError,
+        LedgerError,
+        ReplayEvaluationError,
+    ) as error:
         print(f"sentinelops replay: {path}: {error}", file=sys.stderr)
         return 2
     print(json.dumps(asdict(report), indent=2))
-    return 1 if report.statistics.findings else 0
+    return 1 if findings else 0
 
 
 def _collect_findings(

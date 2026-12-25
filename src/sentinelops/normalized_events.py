@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from hashlib import sha256
 
 from sentinelops.cloudtrail_events import parse_cloudtrail_event
 from sentinelops.event_routes import EC2_CHANGES, S3_CHANGES
@@ -22,6 +23,8 @@ from sentinelops.fixtures import (
     expect_object,
 )
 from sentinelops.iam_events import Attachment, parse_iam_event
+
+type EventKey = tuple[str, str, str]
 
 _ENVELOPE_FIELDS = frozenset(
     {"version", "id", "source", "detail-type", "account", "time", "region", "detail"}
@@ -77,7 +80,7 @@ class NormalizedEvent:
     bucket_name: str | None
 
     @property
-    def key(self) -> tuple[str, str, str]:
+    def key(self) -> EventKey:
         return self.recipient_account_id, self.aws_region, self.event_id
 
 
@@ -88,16 +91,26 @@ class ReplayEvent:
 
 
 @dataclass(frozen=True)
+class ValidatedBatchEvent:
+    record: ReplayEvent
+    fingerprint: str
+
+
+@dataclass(frozen=True)
 class EventBatch:
     input_events: int
-    events: tuple[ReplayEvent, ...]
+    entries: tuple[ValidatedBatchEvent, ...]
+
+    @property
+    def events(self) -> tuple[ReplayEvent, ...]:
+        return tuple(entry.record for entry in self.entries)
 
 
 def parse_event_batch(raw: object) -> EventBatch:
     entries = expect_array(raw, "$")
-    records: dict[tuple[str, str, str], NormalizedEvent] = {}
-    contents: dict[tuple[str, str, str], str] = {}
-    envelopes: dict[tuple[str, str, str], set[EventBridgeMetadata]] = {}
+    records: dict[EventKey, NormalizedEvent] = {}
+    contents: dict[EventKey, str] = {}
+    envelopes: dict[EventKey, set[EventBridgeMetadata]] = {}
     for index, entry in enumerate(entries):
         path = f"$[{index}]"
         record, record_path, envelope = _unwrap(expect_object(entry, path), path)
@@ -119,7 +132,10 @@ def parse_event_batch(raw: object) -> EventBatch:
     return EventBatch(
         len(entries),
         tuple(
-            ReplayEvent(records[key], tuple(sorted(envelopes.get(key, ()))))
+            ValidatedBatchEvent(
+                ReplayEvent(records[key], tuple(sorted(envelopes.get(key, ())))),
+                sha256(contents[key].encode("ascii")).hexdigest(),
+            )
             for key in sorted(records)
         ),
     )

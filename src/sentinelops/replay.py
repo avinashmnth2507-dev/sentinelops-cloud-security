@@ -1,18 +1,26 @@
 """Route normalized activity and summarize the evaluation of a local batch."""
 
-from dataclasses import dataclass
-from enum import StrEnum
+import json
+from dataclasses import astuple, dataclass
+from hashlib import sha256
 from pathlib import Path
 
 from sentinelops.cloudtrail_events import CloudTrailEvent, TrailAction
 from sentinelops.detectors.cloudtrail import CloudTrailDetector
 from sentinelops.detectors.iam import IAMEventDetector
+from sentinelops.event_ledger import (
+    EvaluationContext,
+    EventLedger,
+    LedgerEntry,
+    LedgerError,
+    ProcessingStatus,
+)
 from sentinelops.event_routes import EC2_CHANGES, S3_CHANGES
 from sentinelops.events import Outcome
 from sentinelops.findings import Finding
 from sentinelops.fixtures import load_json_fixture
 from sentinelops.iam_events import ATTACHMENT_ACTIONS, Attachment, IAMEvent
-from sentinelops.normalized_events import ReplayEvent, parse_event_batch
+from sentinelops.normalized_events import EventKey, ReplayEvent, parse_event_batch
 
 _SNAPSHOT_ROUTES = {
     "ec2.amazonaws.com": EC2_CHANGES,
@@ -20,11 +28,12 @@ _SNAPSHOT_ROUTES = {
 }
 
 
-class ProcessingStatus(StrEnum):
-    EVALUATED = "evaluated"
-    UNSUPPORTED = "unsupported"
-    SNAPSHOT_REQUIRED = "snapshot_required"
-    IGNORED = "ignored"
+# Bump when normalization, fingerprints, routing or detector semantics change.
+_EVALUATION_SEMANTICS_VERSION = 1
+
+
+class ReplayEvaluationError(RuntimeError):
+    """A validated event could not be evaluated."""
 
 
 @dataclass(frozen=True)
@@ -50,6 +59,28 @@ class ReplayStatistics:
 class ReplayReport:
     statistics: ReplayStatistics
     events: tuple[EventResult, ...]
+
+
+@dataclass(frozen=True)
+class PersistentEventResult(EventResult):
+    previously_processed: bool
+
+
+@dataclass(frozen=True)
+class PersistentReplayStatistics:
+    input_events: int
+    in_batch_duplicates: int
+    previously_processed_events: int
+    newly_evaluated_events: int
+    new_event_checks_evaluated: int
+    newly_emitted_findings: int
+    unresolved_snapshot_required_events: int
+
+
+@dataclass(frozen=True)
+class PersistentReplayReport:
+    statistics: PersistentReplayStatistics
+    events: tuple[PersistentEventResult, ...]
 
 
 class EventRouter:
@@ -132,4 +163,77 @@ def replay_events(path: Path, approvals: frozenset[Attachment]) -> ReplayReport:
             findings=sum(len(event.findings) for event in events),
         ),
         events,
+    )
+
+
+def replay_persistent_events(
+    path: Path, approvals: frozenset[Attachment], ledger: EventLedger
+) -> PersistentReplayReport:
+    batch = parse_event_batch(load_json_fixture(path))
+    approval_content = json.dumps(sorted(astuple(approval) for approval in approvals))
+    context = EvaluationContext(
+        _EVALUATION_SEMANTICS_VERSION,
+        sha256(approval_content.encode("ascii")).hexdigest(),
+    )
+    router = EventRouter(approvals)
+    previous: dict[EventKey, LedgerEntry] = {}
+    events: list[PersistentEventResult] = []
+    with ledger.transaction(context) as transaction:
+        for entry in batch.entries:
+            key = entry.record.event.key
+            stored = transaction.lookup(key)
+            if stored is not None:
+                if stored.fingerprint != entry.fingerprint:
+                    raise LedgerError(f"conflicting CloudTrail record for {key!r}")
+                previous[key] = stored
+
+        for entry in batch.entries:
+            record = entry.record
+            key = record.event.key
+            stored = previous.get(key)
+            if stored is not None:
+                events.append(
+                    PersistentEventResult(
+                        record, stored.status, stored.event_checks_evaluated, (), True
+                    )
+                )
+                continue
+            try:
+                result = router.route(record)
+            except Exception as error:
+                raise ReplayEvaluationError(
+                    f"event evaluation failed for {key!r}"
+                ) from error
+            transaction.record(
+                key,
+                LedgerEntry(
+                    entry.fingerprint, result.status, result.event_checks_evaluated
+                ),
+            )
+            events.append(
+                PersistentEventResult(
+                    record,
+                    result.status,
+                    result.event_checks_evaluated,
+                    result.findings,
+                    False,
+                )
+            )
+
+    return PersistentReplayReport(
+        PersistentReplayStatistics(
+            input_events=batch.input_events,
+            in_batch_duplicates=batch.input_events - len(events),
+            previously_processed_events=len(previous),
+            newly_evaluated_events=len(events) - len(previous),
+            new_event_checks_evaluated=sum(
+                event.event_checks_evaluated and not event.previously_processed
+                for event in events
+            ),
+            newly_emitted_findings=sum(len(event.findings) for event in events),
+            unresolved_snapshot_required_events=sum(
+                event.status is ProcessingStatus.SNAPSHOT_REQUIRED for event in events
+            ),
+        ),
+        tuple(events),
     )

@@ -101,7 +101,8 @@ uv run --offline --locked sentinelops replay --input examples/events/replay/no-f
 uv run --offline --locked sentinelops replay --input examples/events/replay/malformed.json --approvals examples/events/iam/approvals.json
 ```
 
-Both paths are required. Replay accepts one UTF-8 JSON array, including an
+`--input` and `--approvals` are required. `--state-db PATH` enables
+persistent replay. Replay accepts one UTF-8 JSON array, including an
 empty array. Every member is a raw synthetic CloudTrail management record or
 a supported EventBridge envelope. CloudTrail log files with a `Records`
 wrapper and LookupEvents responses are outside this format.
@@ -180,9 +181,8 @@ the same finding schema as scan output. Each unique record is sorted by
 recipient account, Region, and CloudTrail event ID. Repeated records with
 the same key collapse when their CloudTrail JSON content agrees after
 ignoring object key order. Any different content under the same key fails
-the entire batch. Envelope metadata does not enter that comparison. This
-deduplication is in memory for one batch and provides no persistent or
-distributed exactly-once processing.
+the entire batch. Envelope metadata is excluded from the comparison.
+Without `--state-db`, deduplication lasts for the input batch.
 
 | Statistic | Counts |
 | --- | --- |
@@ -195,10 +195,12 @@ distributed exactly-once processing.
 The required trusted approval file uses the existing `ApprovedAttachments`
 schema. Event-supplied approvals have no effect. Entries match principal
 type, principal name, and policy ARN. The tuple has no recipient-account
-field, so an entry using an AWS-managed policy ARN can match the same
-principal type and name in multiple accounts. Scope the batches and
-allowlists to the accounts and approvals you intend to review. Replay
-does not establish live or historical multi-account authorization.
+field. An entry using an AWS-managed policy ARN can match the same
+principal type and name in multiple accounts. An account embedded in a
+customer-managed policy ARN identifies the policy and gives no independent
+recipient-account check. Scope batches and allowlists to the accounts and
+approvals under review. This check uses the supplied configuration as it
+exists at replay time.
 
 | Code | Meaning |
 | --- | --- |
@@ -209,3 +211,64 @@ does not establish live or historical multi-account authorization.
 Zero findings applies only to the event checks performed. Replay uses
 local files and has no live EventBridge ingestion, deployed Lambda
 function, or resource state discovery.
+
+### Persistent replay
+
+```sh
+mkdir -p .sentinelops
+uv run --offline --locked sentinelops replay \
+  --input examples/events/replay/mixed.json \
+  --approvals examples/events/iam/approvals.json \
+  --state-db .sentinelops/replay.sqlite3
+```
+
+Use a dedicated local path with an existing parent directory. The command
+initializes a new path or an empty file and reuses compatible SentinelOps
+ledgers. It rejects unrelated databases and unsupported schema versions.
+The [README demo](../README.md#persistent-replay-demo) creates a fresh path
+and captures two runs.
+
+The ledger stores a SHA-256 fingerprint of the complete validated CloudTrail
+JSON object using sorted object keys. Whitespace, object-key order, and
+EventBridge delivery metadata do not affect the fingerprint. Array order
+and differences in CloudTrail fields, including fields outside detector
+inputs, do affect it. A previously recorded key with a different fingerprint
+rejects the whole batch. EventBridge IDs never participate in the key.
+
+A ledger is bound to one replay semantics version and one fingerprint of
+the validated approval set. Formatting, approval order, and repeated
+identical entries leave the context unchanged. A different effective
+approval set or replay semantics version triggers a context error. Use a
+separate ledger path for a new context.
+
+The persistent report adds `previously_processed` per event. A matching
+record from an earlier run uses its stored status and `event_checks_evaluated`
+value, with an empty `findings` array. For those records, the boolean
+describes the original evaluation. `snapshot_required` remains pending on
+every repeat. A later stage can use this status and the current report's
+record or the original batch to identify work for resource inspection.
+The ledger contains event keys and status, with no resource target details.
+
+| Persistent statistic | Counts |
+| --- | --- |
+| `input_events` | Entries supplied, including repeats. |
+| `in_batch_duplicates` | Repeated entries collapsed within this batch. |
+| `previously_processed_events` | Unique records already in the ledger with a matching fingerprint. |
+| `newly_evaluated_events` | Unique records routed for the first time, including ignored, unsupported, and snapshot-required outcomes. |
+| `new_event_checks_evaluated` | Newly routed records on which an event detector ran. |
+| `newly_emitted_findings` | Findings from newly routed records. |
+| `unresolved_snapshot_required_events` | Unique records in this report with pending snapshot work, including previously processed records. |
+
+| Exit code | Persistent replay meaning |
+| --- | --- |
+| `0` | Committed replay with zero new findings. Snapshot work can still be pending. |
+| `1` | Committed replay with one or more new findings. |
+| `2` | Usage, input, approval, evaluation, conflict, or ledger error. Diagnostics go to stderr and stdout is empty. |
+
+The ledger commits before the CLI writes the report. A crash or output
+failure after commit can prevent delivery of the findings, and retrying
+against the same ledger suppresses them. Keep the original input and capture
+reports needed for review. Recovering original findings requires re-evaluation
+under the original semantics and approvals, such as a stateless run. Future
+delivery integration needs its own durable recovery design. The ledger
+provides no exactly-once delivery or external notification guarantee.
