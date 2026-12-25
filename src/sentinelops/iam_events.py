@@ -37,6 +37,7 @@ class PrincipalType(StrEnum):
 
 
 _ATTACH_EVENTS = {f"Attach{kind}Policy": kind for kind in PrincipalType}
+ATTACHMENT_ACTIONS = frozenset(_ATTACH_EVENTS)
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,7 @@ def load_iam_events(path: Path) -> tuple[IAMEvent, ...]:
 
 def parse_iam_events(raw: object, *, path: str = "$") -> tuple[IAMEvent, ...]:
     return parse_unique_records(
-        raw, _parse_event, attrgetter("event_id"), "events", path=path
+        raw, parse_iam_event, attrgetter("event_id"), "events", path=path
     )
 
 
@@ -99,7 +100,7 @@ def _parse_approval(raw: object, path: str) -> Attachment:
     return _parse_attachment(entry, kind, "PrincipalName", "PolicyArn", path)
 
 
-def _parse_event(raw: object, path: str) -> IAMEvent:
+def parse_iam_event(raw: object, path: str) -> IAMEvent:
     event = expect_object(raw, path)
     event_id = expect_nonblank_string(event.get("eventID"), f"{path}.eventID")
     event_time = optional_string(event, "eventTime", path)

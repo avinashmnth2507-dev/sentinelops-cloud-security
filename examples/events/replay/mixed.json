@@ -1,0 +1,341 @@
+[
+  {
+    "version": "0",
+    "id": "00000000-0000-4000-8000-00000000006c",
+    "source": "aws.s3",
+    "detail-type": "AWS API Call via CloudTrail",
+    "account": "111122223333",
+    "region": "us-east-1",
+    "time": "2026-04-05T14:08:09Z",
+    "resources": [],
+    "detail": {
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "accountId": "444455556666",
+        "principalId": "AROAEXAMPLEOPS:change-window",
+        "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+      },
+      "eventTime": "2026-04-05T14:08:00Z",
+      "eventSource": "s3.amazonaws.com",
+      "eventName": "PutBucketVersioning",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.20",
+      "responseElements": null,
+      "eventID": "00000000-0000-4000-8000-000000000008",
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management",
+      "requestParameters": {
+        "bucketName": "sentinelops-example-artifacts",
+        "versioningConfiguration": {
+          "status": "Suspended"
+        }
+      },
+      "resources": [
+        {
+          "type": "AWS::S3::Bucket",
+          "ARN": "arn:aws:s3:::sentinelops-example-artifacts",
+          "accountId": "111122223333"
+        }
+      ]
+    }
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "Root",
+      "accountId": "111122223333",
+      "principalId": "111122223333",
+      "arn": "arn:aws:iam::111122223333:root"
+    },
+    "eventTime": "2026-04-05T14:01:00Z",
+    "eventSource": "iam.amazonaws.com",
+    "eventName": "AttachRolePolicy",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000001",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "requestParameters": {
+      "roleName": "LegacyDeployment",
+      "policyArn": "arn:aws:iam::aws:policy/AdministratorAccess"
+    },
+    "ApprovedAttachments": [
+      {
+        "PrincipalType": "Role",
+        "PrincipalName": "LegacyDeployment",
+        "PolicyArn": "arn:aws:iam::aws:policy/AdministratorAccess"
+      }
+    ]
+  },
+  {
+    "version": "0",
+    "id": "00000000-0000-4000-8000-000000000066",
+    "source": "aws.cloudtrail",
+    "detail-type": "AWS API Call via CloudTrail",
+    "account": "111122223333",
+    "region": "us-east-1",
+    "time": "2026-04-05T14:02:09Z",
+    "resources": [],
+    "detail": {
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "Root",
+        "accountId": "111122223333",
+        "principalId": "111122223333",
+        "arn": "arn:aws:iam::111122223333:root"
+      },
+      "eventTime": "2026-04-05T14:02:00Z",
+      "eventSource": "cloudtrail.amazonaws.com",
+      "eventName": "StopLogging",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.20",
+      "responseElements": null,
+      "eventID": "00000000-0000-4000-8000-000000000002",
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management",
+      "requestParameters": {
+        "name": "organization-audit"
+      }
+    }
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "principalId": "AROAEXAMPLEOPS:change-window",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "eventTime": "2026-04-05T14:03:00Z",
+    "eventSource": "cloudtrail.amazonaws.com",
+    "eventName": "DeleteTrail",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000003",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "requestParameters": {
+      "name": "arn:aws:cloudtrail:us-east-1:111122223333:trail/retired-audit"
+    }
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "principalId": "AROAEXAMPLEOPS:change-window",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "eventTime": "2026-04-05T14:04:00Z",
+    "eventSource": "cloudtrail.amazonaws.com",
+    "eventName": "StopLogging",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000004",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "errorCode": "AccessDenied"
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "principalId": "AROAEXAMPLEOPS:change-window",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "eventTime": "2026-04-05T14:05:00Z",
+    "eventSource": "iam.amazonaws.com",
+    "eventName": "AttachRolePolicy",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000005",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "requestParameters": {
+      "roleName": "ArtifactReader",
+      "policyArn": "arn:aws:iam::111122223333:policy/artifacts/ReadRelease"
+    }
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "Root",
+      "accountId": "111122223333",
+      "principalId": "111122223333",
+      "arn": "arn:aws:iam::111122223333:root"
+    },
+    "eventTime": "2026-04-05T14:06:00Z",
+    "eventSource": "s3.amazonaws.com",
+    "eventName": "DeleteBucketPolicy",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000006",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "requestParameters": {
+      "bucketName": "sentinelops-example-artifacts"
+    },
+    "errorCode": "AccessDenied"
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "Root",
+      "accountId": "111122223333",
+      "principalId": "111122223333",
+      "arn": "arn:aws:iam::111122223333:root"
+    },
+    "eventTime": "2026-04-05T14:07:00Z",
+    "eventSource": "ec2.amazonaws.com",
+    "eventName": "AuthorizeSecurityGroupIngress",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000007",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "requestParameters": {
+      "groupId": "sg-0123456789abcdef0",
+      "ipPermissions": {
+        "items": [
+          {
+            "ipProtocol": "tcp",
+            "fromPort": 22,
+            "toPort": 22,
+            "ipRanges": {
+              "items": [
+                {
+                  "cidrIp": "0.0.0.0/0"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "principalId": "AROAEXAMPLEOPS:change-window",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "eventTime": "2026-04-05T14:09:00Z",
+    "eventSource": "kms.amazonaws.com",
+    "eventName": "ListKeys",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000009",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "readOnly": true,
+    "requestParameters": null
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "principalId": "AROAEXAMPLEOPS:change-window",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "eventTime": "2026-04-05T14:10:00Z",
+    "eventSource": "ec2.amazonaws.com",
+    "eventName": "RevokeSecurityGroupIngress",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-00000000000a",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "requestParameters": {
+      "groupId": "sg-0123456789abcdef0"
+    },
+    "errorMessage": "The ingress change was denied."
+  },
+  {
+    "version": "0",
+    "id": "00000000-0000-4000-8000-00000000006f",
+    "source": "aws.signin",
+    "detail-type": "AWS Console Sign In via CloudTrail",
+    "account": "111122223333",
+    "region": "us-east-1",
+    "time": "2026-04-05T14:11:09Z",
+    "resources": [],
+    "detail": {
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "Root",
+        "accountId": "111122223333",
+        "principalId": "111122223333",
+        "arn": "arn:aws:iam::111122223333:root"
+      },
+      "eventTime": "2026-04-05T14:11:00Z",
+      "eventSource": "signin.amazonaws.com",
+      "eventName": "ConsoleLogin",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.20",
+      "responseElements": {
+        "ConsoleLogin": "Failure"
+      },
+      "eventID": "00000000-0000-4000-8000-00000000000b",
+      "eventType": "AwsConsoleSignIn",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management"
+    }
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "Root",
+      "accountId": "111122223333",
+      "principalId": "111122223333",
+      "arn": "arn:aws:iam::111122223333:root"
+    },
+    "eventTime": "2026-04-05T14:02:00Z",
+    "eventSource": "cloudtrail.amazonaws.com",
+    "eventName": "StopLogging",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000002",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "requestParameters": {
+      "name": "organization-audit"
+    }
+  }
+]

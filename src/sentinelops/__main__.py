@@ -22,6 +22,7 @@ from sentinelops.iam_events import (
 )
 from sentinelops.iam_policies import load_iam_policies
 from sentinelops.inventory import load_inventory
+from sentinelops.replay import replay_events
 from sentinelops.reporting import render_table
 from sentinelops.s3_buckets import load_s3_buckets
 from sentinelops.scanner import detect_all, scan_inventory
@@ -66,7 +67,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         default="json",
         help="Output format (default: json).",
     )
+    replay = subcommands.add_parser(
+        "replay", help="Replay a local batch of activity events."
+    )
+    replay.add_argument(
+        "--input", required=True, type=Path, help="Path to the JSON event batch."
+    )
+    replay.add_argument(
+        "--approvals", required=True, type=Path, help="Trusted local JSON allowlist."
+    )
     args = parser.parse_args(argv)
+    if args.command == "replay":
+        return _run_replay(args.input, args.approvals)
     if args.command != "scan":
         parser.print_help()
         return 0
@@ -95,6 +107,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         print(json.dumps([asdict(finding) for finding in findings], indent=2))
     return 1 if findings else 0
+
+
+def _run_replay(path: Path, approvals_path: Path) -> int:
+    try:
+        approvals = load_attachment_approvals(approvals_path)
+        report = replay_events(path, approvals)
+    except (FixtureError, OSError, UnicodeError) as error:
+        print(f"sentinelops replay: {path}: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps(asdict(report), indent=2))
+    return 1 if report.statistics.findings else 0
 
 
 def _collect_findings(

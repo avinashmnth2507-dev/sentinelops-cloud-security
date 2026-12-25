@@ -13,6 +13,7 @@ from sentinelops.events import (
     optional_string,
     parse_identity,
     validate_account_id,
+    validate_concrete_arn,
 )
 from sentinelops.fixtures import (
     FixtureError,
@@ -32,9 +33,6 @@ _TRAIL_ARN = re.compile(
     rf"arn:{_ARN_PARTITION}:cloudtrail:{_REGION.pattern}:[0-9]{{12}}:trail/(.+)"
 )
 _TRAIL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{1,126}[A-Za-z0-9]")
-_IDENTITY_ARN = re.compile(
-    rf"arn:{_ARN_PARTITION}:[a-z0-9-]+:[a-z0-9-]*:(?P<account>[0-9]{{12}}|):[!-~]+"
-)
 
 
 class TrailAction(StrEnum):
@@ -64,11 +62,11 @@ def parse_cloudtrail_events(
     raw: object, *, path: str = "$"
 ) -> tuple[CloudTrailEvent, ...]:
     return parse_unique_records(
-        raw, _parse_event, attrgetter("event_id"), "events", path=path
+        raw, parse_cloudtrail_event, attrgetter("event_id"), "events", path=path
     )
 
 
-def _parse_event(raw: object, path: str) -> CloudTrailEvent:
+def parse_cloudtrail_event(raw: object, path: str) -> CloudTrailEvent:
     event = expect_object(raw, path)
     event_id = expect_nonblank_string(event.get("eventID"), f"{path}.eventID")
     source = expect_nonblank_string(event.get("eventSource"), f"{path}.eventSource")
@@ -84,12 +82,7 @@ def _parse_event(raw: object, path: str) -> CloudTrailEvent:
     identity_path = f"{path}.userIdentity"
     identity = parse_identity(event.get("userIdentity", {}), identity_path)
     if identity.arn is not None:
-        arn = _IDENTITY_ARN.fullmatch(identity.arn)
-        if arn is None or "*" in identity.arn or "?" in identity.arn:
-            raise FixtureError(f"{identity_path}.arn: expected a concrete AWS ARN")
-        arn_account = arn["account"]
-        if arn_account and identity.account_id and arn_account != identity.account_id:
-            raise FixtureError(f"{identity_path}.arn: conflicts with accountId")
+        validate_concrete_arn(identity.arn, identity.account_id, f"{identity_path}.arn")
 
     account = optional_string(event, "recipientAccountId", path)
     if account is not None:

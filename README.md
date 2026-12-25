@@ -2,8 +2,8 @@
 
 SentinelOps scans local AWS EC2 security group, S3 bucket, IAM policy, and
 CloudTrail-style IAM and logging activity JSON fixtures. All scans use
-supplied local files. SentinelOps does not yet consume live CloudTrail,
-EventBridge, or AWS API data.
+supplied local files. SentinelOps also replays synthetic CloudTrail management
+events from JSON batches, including supported EventBridge-style envelopes.
 The scanner runs with Python 3.12 and standard-library dependencies.
 It performs detection only and requires no AWS account, credentials, or
 container runtime.
@@ -14,6 +14,7 @@ container runtime.
 - Deterministic JSON findings for twelve policies covering EC2 ingress, S3 storage, IAM,
   and CloudTrail logging.
 - A unified inventory scan and an optional terminal table with severity counts.
+- Offline event replay with per-event findings, snapshot requirements, and batch deduplication.
 - Synthetic fixtures, pytest policy and CLI tests, and Ruff checks.
 
 ## Scan a fixture
@@ -48,6 +49,29 @@ ordering, and examples.
 | `0` | Scan completed with zero findings. Help and version also exit with `0`. |
 | `1` | Scan completed with one or more findings. |
 | `2` | Invalid command usage, unreadable file, invalid fixture, or invalid approval configuration. Errors go to stderr and stdout is empty. |
+
+## Replay a batch of synthetic events
+
+```sh
+uv run --offline --locked sentinelops replay --input examples/events/replay/mixed.json --approvals examples/events/iam/approvals.json
+uv run --offline --locked sentinelops replay --input examples/events/replay/no-findings.json --approvals examples/events/iam/approvals.json
+uv run --offline --locked sentinelops replay --input examples/events/replay/malformed.json --approvals examples/events/iam/approvals.json
+```
+
+Supply a JSON array of raw CloudTrail management records, supported EventBridge
+envelopes, or a mixture of both. The JSON report shows which events reached
+the IAM or CloudTrail detectors, which EC2 or S3 changes require a current
+snapshot, and which events were unsupported or ignored. The mixed example
+reports eight findings and two snapshot-required events. The no-findings
+example still reports an S3 change that needs a snapshot. Replay exit codes
+are `0` for zero findings, `1` for findings, and `2` for input, approval, or
+usage errors.
+
+Replay runs offline using a separate trusted approval file and in-memory
+deduplication for one batch. Live EventBridge ingestion, Lambda deployment,
+resource discovery, and account-wide compliance assessment are outside
+the scope of replay. See the [CLI reference](docs/cli.md#replay) for the
+input and report formats and approval limitations.
 
 ## EC2 ingress policies
 

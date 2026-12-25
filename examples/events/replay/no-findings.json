@@ -1,0 +1,126 @@
+[
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "principalId": "AROAEXAMPLEOPS:change-window",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "eventTime": "2026-04-05T14:08:00Z",
+    "eventSource": "s3.amazonaws.com",
+    "eventName": "PutBucketVersioning",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000008",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "requestParameters": {
+      "bucketName": "sentinelops-example-artifacts",
+      "versioningConfiguration": {
+        "status": "Suspended"
+      }
+    },
+    "resources": [
+      {
+        "type": "AWS::S3::Bucket",
+        "ARN": "arn:aws:s3:::sentinelops-example-artifacts",
+        "accountId": "111122223333"
+      }
+    ]
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "principalId": "AROAEXAMPLEOPS:change-window",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "eventTime": "2026-04-05T14:09:00Z",
+    "eventSource": "kms.amazonaws.com",
+    "eventName": "ListKeys",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000009",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "readOnly": true,
+    "requestParameters": null
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "principalId": "AROAEXAMPLEOPS:change-window",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "eventTime": "2026-04-05T14:10:00Z",
+    "eventSource": "ec2.amazonaws.com",
+    "eventName": "RevokeSecurityGroupIngress",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-00000000000a",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "requestParameters": {
+      "groupId": "sg-0123456789abcdef0"
+    },
+    "errorMessage": "The ingress change was denied."
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "principalId": "AROAEXAMPLEOPS:change-window",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "eventTime": "2026-04-05T14:05:00Z",
+    "eventSource": "iam.amazonaws.com",
+    "eventName": "AttachRolePolicy",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000005",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "requestParameters": {
+      "roleName": "ArtifactReader",
+      "policyArn": "arn:aws:iam::111122223333:policy/artifacts/ReadRelease"
+    }
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "principalId": "AROAEXAMPLEOPS:change-window",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "eventTime": "2026-04-05T14:04:00Z",
+    "eventSource": "cloudtrail.amazonaws.com",
+    "eventName": "StopLogging",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "responseElements": null,
+    "eventID": "00000000-0000-4000-8000-000000000004",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "errorCode": "AccessDenied"
+  }
+]

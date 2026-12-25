@@ -92,3 +92,120 @@ findings with different policy IDs or evidence remain visible.
 | `0` | Valid scan with zero findings. JSON output is `[]`. Help and version also exit with `0`. |
 | `1` | Valid scan with one or more findings. |
 | `2` | Usage, input, or approval configuration error. Diagnostics go to stderr and stdout is empty in both formats. |
+
+## Replay
+
+```sh
+uv run --offline --locked sentinelops replay --input examples/events/replay/mixed.json --approvals examples/events/iam/approvals.json
+uv run --offline --locked sentinelops replay --input examples/events/replay/no-findings.json --approvals examples/events/iam/approvals.json
+uv run --offline --locked sentinelops replay --input examples/events/replay/malformed.json --approvals examples/events/iam/approvals.json
+```
+
+Both paths are required. Replay accepts one UTF-8 JSON array, including an
+empty array. Every member is a raw synthetic CloudTrail management record or
+a supported EventBridge envelope. CloudTrail log files with a `Records`
+wrapper and LookupEvents responses are outside this format.
+
+### Raw records and envelopes
+
+Each raw record requires `eventID`, `eventSource`, `eventName`, `eventTime`,
+`awsRegion`, `recipientAccountId`, and a `userIdentity` object. Event IDs
+use ASCII letters, digits, hyphens, and underscores. Sources are dotted
+hostnames and names are API-style identifiers. Times use a calendar-valid
+RFC 3339 timestamp with an explicit offset or `Z`. The recipient account
+must be a 12-digit string. The Region must have AWS Region syntax. Optional
+`managementEvent` and `eventCategory` must be `true` and `"Management"`.
+Optional `eventType` accepts `AwsApiCall`, `AwsConsoleSignIn`,
+`AwsConsoleAction`, or `AwsServiceEvent`.
+
+Caller `type`, `accountId`, `arn`, and `principalId` are retained when
+present. Account IDs have 12 digits. A concrete caller ARN's account must
+agree with the caller account if both specify one. Explicit root identity
+requires its own account ID, and any supplied ARN must identify that
+account's root. An ARN alone cannot establish root identity. An explicit
+different identity type with a root ARN is invalid. Caller and recipient
+account IDs can differ.
+
+The existing [IAM activity rules](architecture/overview.md#activity-events)
+and [CloudTrail logging rules](architecture/overview.md#cloudtrail-logging-activity)
+govern attachment and trail targets. Either error field indicates failure.
+Completed calls without error fields are successful, with an explicit
+result required to establish a successful `ConsoleLogin`. A login lacking
+both a result and errors has outcome `unknown`. Request and response fields
+may be omitted, null, or objects as applicable. Replay retains the
+attachment, trail, EC2 group ID or name, S3 bucket name, and optional
+CloudTrail `resources` entries with `ARN`, `accountId`, and `type` where
+supplied. Snapshot target hints may be absent. The full request, response,
+and caller session payload are excluded from the report.
+
+An EventBridge envelope has exactly `version`, `id`, `source`,
+`detail-type`, `account`, `time`, `region`, and `detail`, with optional
+`resources` as an array of strings. Use version `"0"` and an object-valued
+`detail` containing all required raw record fields. The supported envelope
+types are listed below.
+
+| `detail-type` | Required `detail.eventType` |
+| --- | --- |
+| `AWS API Call via CloudTrail` | `AwsApiCall` |
+| `AWS Console Sign In via CloudTrail` | `AwsConsoleSignIn` |
+
+The envelope source `aws.<service>` must match `detail.eventSource`
+`<service>.amazonaws.com`. Envelope account and Region must match the
+record's recipient account and Region. Envelope ID, time, and resources
+are separate delivery metadata and may differ from the CloudTrail ID,
+time, and resources. Missing CloudTrail fields are never filled from the
+envelope or the caller. Conflicting or malformed metadata fails the batch.
+
+### Routing and report
+
+| Activity | Checks |
+| --- | --- |
+| Explicitly identified root activity across any supported record source | IAM-002, including failed operations and unknown login outcomes. |
+| IAM `AttachRolePolicy`, `AttachUserPolicy`, `AttachGroupPolicy` | IAM-003 evaluates the attachment against the trusted allowlist and can report successful attachments. |
+| CloudTrail `StopLogging`, `DeleteTrail` | LOG-001 or LOG-002 for successful calls. |
+| EC2 `CreateSecurityGroup`, `DeleteSecurityGroup`, `AuthorizeSecurityGroupIngress`, `RevokeSecurityGroupIngress`, `ModifySecurityGroupRules` | Successful calls require a security group snapshot to evaluate state. |
+| S3 `CreateBucket`, `DeleteBucket`, `PutBucketPolicy`, `DeleteBucketPolicy`, `PutBucketPublicAccessBlock`, `DeleteBucketPublicAccessBlock`, `PutPublicAccessBlock`, `DeletePublicAccessBlock`, `PutBucketVersioning`, `PutBucketAcl` | Successful calls require a bucket snapshot to evaluate state. |
+
+Findings accumulate across applicable event detectors. A failed state
+change with no event check is `ignored`. An event with no applicable event
+or snapshot route is `unsupported`. Successful recognized state changes
+have status `snapshot_required` even if an event detector also runs. Other
+events checked by an event detector have status `evaluated`, including
+approved attachments and failed IAM or CloudTrail operations.
+
+The JSON report has `statistics` and `events`. Each result contains a
+`record` with the normalized `event` and sorted distinct `envelopes`, a
+`status`, an `event_checks_evaluated` boolean, and a `findings` array with
+the same finding schema as scan output. Each unique record is sorted by
+recipient account, Region, and CloudTrail event ID. Repeated records with
+the same key collapse when their CloudTrail JSON content agrees after
+ignoring object key order. Any different content under the same key fails
+the entire batch. Envelope metadata does not enter that comparison. This
+deduplication is in memory for one batch and provides no persistent or
+distributed exactly-once processing.
+
+| Statistic | Counts |
+| --- | --- |
+| `input_events` | Entries supplied, including repeats. |
+| `duplicates` | Repeated entries collapsed after validation. |
+| `evaluated_events` | Unique records on which an event detector ran, even if it produced no finding. |
+| `unsupported_events`, `snapshot_required_events`, `ignored_events` | Unique records with the respective status. A snapshot-required record can also contribute to `evaluated_events`. |
+| `findings` | Total findings. One event can contribute more than one. |
+
+The required trusted approval file uses the existing `ApprovedAttachments`
+schema. Event-supplied approvals have no effect. Entries match principal
+type, principal name, and policy ARN. The tuple has no recipient-account
+field, so an entry using an AWS-managed policy ARN can match the same
+principal type and name in multiple accounts. Scope the batches and
+allowlists to the accounts and approvals you intend to review. Replay
+does not establish live or historical multi-account authorization.
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Valid batch with zero findings. The report can still include records that require further evaluation. |
+| `1` | Valid batch with one or more findings. |
+| `2` | Invalid usage, input, or approval configuration. Diagnostics go to stderr and stdout is empty. |
+
+Zero findings applies only to the event checks performed. Replay uses
+local files and has no live EventBridge ingestion, deployed Lambda
+function, or resource state discovery.

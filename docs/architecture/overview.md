@@ -263,12 +263,47 @@ operating, or whether an administrator authorized the event. It does not
 authenticate fixture provenance or check current log delivery. Recommendations
 are for operator review. The scanner performs no remediation.
 
+## Offline event replay
+
+`sentinelops replay` is a second entry point into the existing detectors
+alongside the snapshot and event sections of the inventory scanner. The
+pipeline reads UTF-8 JSON, validates the independent approval file, and
+normalizes every entry before routing. See the [replay reference](../cli.md#replay)
+for the supported formats.
+
+- `normalized_events` validates the raw or wrapped record and constructs
+  immutable event and delivery metadata models. It reuses the IAM and
+  CloudTrail parsers for caller, outcome, attachment, and trail validation.
+  CloudTrail recipient account, caller account, and EventBridge account
+  have separate fields. The supported wrapper requires its account and
+  Region to match the CloudTrail recipient and Region. An unrelated caller
+  account can be valid for a cross-account action.
+- The batch uses the CloudTrail recipient account, Region, and ID as its
+  deduplication key. Complete parsed CloudTrail JSON content must agree
+  after object-key ordering is canonicalized. Delivery metadata is excluded
+  from comparison and retained separately. The batch is rejected on any
+  invalid or conflicting record, before any policy evaluation. Unique
+  records are routed in ascending key order.
+- `replay.EventRouter` passes normalized activity to `IAMEventDetector`
+  and `CloudTrailDetector` as applicable. A root StopLogging event can
+  produce both IAM-002 and LOG-001. The router only needs the explicit
+  root identity marker to route root checks across services. The attachment
+  detector always uses the independently supplied approval configuration.
+- Successful changes to supported EC2 security group and S3 bucket
+  settings are marked `snapshot_required`. The applicable state policies
+  still need observed resource snapshots. Event checks can run independently
+  of state checks, so a root security group change can be both evaluated
+  and snapshot-required.
+- `replay` reports results per unique event, including separate status,
+  whether an event detector ran, and the resulting findings. No AWS calls,
+  deployment, notifications, or remediation occur. Input provenance is
+  supplied by the operator. Deduplication lasts only for the input batch.
+
 ## Planned event intake and evaluation
 
-Future adapters can validate and normalize intake records into the same
-detector models for AWS Config snapshots or CloudTrail activity. A future
-ingestion pipeline will handle routing, provenance, and retries before
-calling the detectors. The local CLI and inventory envelope remain usable
+Future adapters can use the local replay models for CloudTrail activity
+and the existing resource models for AWS Config snapshots. Production intake
+would need to establish provenance and handle retries and durable state. The local CLI and inventory envelope remain usable
 as offline fixtures for that work.
 
 1. AWS Config configuration item changes arrive through Amazon EventBridge.

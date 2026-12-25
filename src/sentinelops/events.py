@@ -12,6 +12,9 @@ from sentinelops.fixtures import (
 )
 
 _ACCOUNT_ID = re.compile(r"[0-9]{12}")
+_AWS_ARN = re.compile(
+    r"arn:aws(?:-[a-z0-9]+)*:[a-z0-9-]+:[a-z0-9-]*:(?P<account>[0-9]{12}|):[!-~]+"
+)
 
 
 class Outcome(StrEnum):
@@ -39,6 +42,14 @@ def completed_call_outcome(event: JSONObject, path: str) -> tuple[Outcome, str |
 def validate_account_id(value: str, path: str) -> None:
     if not _ACCOUNT_ID.fullmatch(value):
         raise FixtureError(f"{path}: expected a 12-digit account ID")
+
+
+def validate_concrete_arn(value: str, account: str | None, path: str) -> None:
+    match = _AWS_ARN.fullmatch(value)
+    if match is None or "*" in value or "?" in value:
+        raise FixtureError(f"{path}: expected a concrete AWS ARN")
+    if match["account"] and account and match["account"] != account:
+        raise FixtureError(f"{path}: conflicts with accountId")
 
 
 def parse_identity(raw: object, path: str) -> EventIdentity:
