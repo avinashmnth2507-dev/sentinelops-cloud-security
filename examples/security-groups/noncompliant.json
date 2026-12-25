@@ -1,0 +1,47 @@
+{
+  "SecurityGroups": [
+    {
+      "GroupId": "sg-0fedcba9876543210",
+      "GroupName": "legacy-services",
+      "Description": "Legacy test host with unrestricted inbound access",
+      "VpcId": "vpc-0123456789abcdef0",
+      "IpPermissions": [
+        {
+          "IpProtocol": "-1",
+          "IpRanges": [{"CidrIp": "0.0.0.0/0"}],
+          "Ipv6Ranges": [{"CidrIpv6": "::/0"}]
+        },
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 22,
+          "ToPort": 22,
+          "IpRanges": [{"CidrIp": "0.0.0.0/0"}]
+        }
+      ]
+    },
+    {
+      "GroupId": "sg-0123456789abcdef0",
+      "GroupName": "remote-admin",
+      "Description": "Remote administration ports exposed to unrestricted sources",
+      "VpcId": "vpc-0123456789abcdef0",
+      "IpPermissions": [
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 22,
+          "ToPort": 22,
+          "IpRanges": [
+            {"CidrIp": "10.20.4.0/24", "Description": "Admin subnet"},
+            {"CidrIp": "0.0.0.0/0", "Description": "Temporary vendor access"}
+          ],
+          "Ipv6Ranges": [{"CidrIpv6": "::/0"}]
+        },
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 3380,
+          "ToPort": 3390,
+          "IpRanges": [{"CidrIp": "0.0.0.0/0"}]
+        }
+      ]
+    }
+  ]
+}
