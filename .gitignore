@@ -1,0 +1,57 @@
+# macOS
+.DS_Store
+
+# Python environments, builds, and tooling
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.uv-cache/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+.idea/
+.vscode/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.envrc
+.aws/
+.ssh/
+.netrc
+credentials
+credentials.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Terraform state, plans, and local variable values
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+
+# Private logs and temporary files
+logs/
+*.log
+tmp/
+temp/
+*.tmp
+*.swp
+*~
