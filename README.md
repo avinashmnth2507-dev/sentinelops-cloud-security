@@ -1,7 +1,9 @@
 # SentinelOps
 
 SentinelOps scans local AWS EC2 security group, S3 bucket, IAM policy, and
-CloudTrail-style activity event JSON fixtures.
+CloudTrail-style IAM and logging activity JSON fixtures. All scans use
+supplied local files. SentinelOps does not yet consume live CloudTrail,
+EventBridge, or AWS API data.
 The scanner runs with Python 3.12 and standard-library dependencies.
 It performs detection only and requires no AWS account, credentials, or
 container runtime.
@@ -9,7 +11,8 @@ container runtime.
 ## Implemented
 
 - Installable Python 3.12 package and CLI with help and version commands.
-- Deterministic JSON findings for four EC2 ingress, three S3 storage, and three IAM policies.
+- Deterministic JSON findings for twelve policies covering EC2 ingress, S3 storage, IAM,
+  and CloudTrail logging.
 - Synthetic fixtures, pytest policy and CLI tests, and Ruff checks.
 
 ## Scan a fixture
@@ -137,8 +140,42 @@ IAM-001 identifies a statement pattern. Effective permissions require
 additional evaluation of explicit denies, permission boundaries, service
 control policies, conditions, `NotAction`, `NotResource`, and other IAM
 evaluation mechanisms outside this scanner's scope. The event checks use
-supplied synthetic activity and approvals. CloudTrail logging configuration
-and event ingestion remain outside the scanner's scope.
+supplied synthetic activity and approvals.
+
+## CloudTrail logging policies
+
+| Policy | Severity | Condition |
+| --- | --- | --- |
+| LOG-001 | CRITICAL | A completed `StopLogging` operation from `cloudtrail.amazonaws.com` succeeded for a named trail. |
+| LOG-002 | CRITICAL | A completed `DeleteTrail` operation from `cloudtrail.amazonaws.com` succeeded for a named trail. |
+
+```sh
+uv run --offline --locked sentinelops scan --resource-type cloudtrail-event --input examples/events/cloudtrail/compliant.json
+uv run --offline --locked sentinelops scan --resource-type cloudtrail-event --input examples/events/cloudtrail/noncompliant.json
+uv run --offline --locked sentinelops scan --resource-type cloudtrail-event --input examples/events/cloudtrail/failed-operation.json
+uv run --offline --locked sentinelops scan --resource-type cloudtrail-event --input examples/events/cloudtrail/malformed.json
+```
+
+Supply one completed synthetic CloudTrail-style event or an array of events.
+Each event needs `eventID`, `eventSource`, and `eventName`. For a successful
+in-scope operation, `requestParameters.name` must contain a concrete trail
+name or ARN. A valid `errorCode` or `errorMessage` marks a failed attempt and
+produces no logging finding. Completed API calls without either field are
+treated as successful, including when `responseElements` is `null`.
+The loader validates the entire batch before evaluation, collapses equivalent
+records, and rejects conflicting records with the same event ID.
+The [architecture overview](docs/architecture/overview.md#cloudtrail-logging-activity)
+specifies optional fields and validation rules.
+
+The noncompliant example prints LOG-001 for `organization-audit` and LOG-002
+for the ARN ending in `trail/retired-audit`, then exits with code `1`. Both
+the compliant and failed-operation examples print `[]` and exit with code `0`.
+The malformed example reports a missing trail target on stderr and exits with
+code `2`, even though the first event is valid.
+
+Findings show a recorded operation at the time of the event. A successful
+operation does not establish the account's current logging status, whether
+other trails are operating, or whether an administrator authorized the change.
 
 ## Local development
 
@@ -157,6 +194,7 @@ make lint
 make format-check
 ```
 
-See the [architecture overview](docs/architecture/overview.md), the
+See the [policy catalogue](policies/README.md), the
+[architecture overview](docs/architecture/overview.md), the
 [local-first decision record](docs/adr/0001-local-first-development.md), and
 the [contribution guide](CONTRIBUTING.md).

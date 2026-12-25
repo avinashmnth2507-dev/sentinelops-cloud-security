@@ -8,6 +8,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 from sentinelops import __version__
+from sentinelops.cloudtrail_events import load_cloudtrail_events
+from sentinelops.detectors.cloudtrail import CloudTrailDetector
 from sentinelops.detectors.iam import IAMEventDetector, IAMPolicyDetector
 from sentinelops.detectors.network import NetworkDetector
 from sentinelops.detectors.s3 import S3Detector
@@ -35,7 +37,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     scan.add_argument(
         "--resource-type",
-        choices=("security-group", "s3", "iam-policy", "iam-event"),
+        choices=("security-group", "s3", "iam-policy", "iam-event", "cloudtrail-event"),
         default="security-group",
         help="Resource fixture type (default: security-group).",
     )
@@ -59,6 +61,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _scan(args.input, load_iam_events, IAMEventDetector(approvals))
         if args.approvals is not None:
             scan.error("--approvals is only valid with --resource-type iam-event")
+        if args.resource_type == "cloudtrail-event":
+            return _scan(args.input, load_cloudtrail_events, CloudTrailDetector())
         if args.resource_type == "iam-policy":
             return _scan(args.input, load_iam_policies, IAMPolicyDetector())
         if args.resource_type == "s3":

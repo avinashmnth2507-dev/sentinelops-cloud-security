@@ -6,6 +6,13 @@ from enum import StrEnum
 from operator import attrgetter
 from pathlib import Path
 
+from sentinelops.events import (
+    EventIdentity,
+    Outcome,
+    completed_call_outcome,
+    optional_string,
+    parse_identity,
+)
 from sentinelops.fixtures import (
     FixtureError,
     JSONObject,
@@ -16,7 +23,6 @@ from sentinelops.fixtures import (
     parse_unique_records,
 )
 
-_ACCOUNT_ID = re.compile(r"[0-9]{12}")
 _PRINCIPAL_NAME = re.compile(r"[A-Za-z0-9_+=,.@-]+")
 _POLICY_ARN = re.compile(
     r"arn:aws(?:-[a-z0-9]+)*:iam::(?:aws|[0-9]{12}):policy/"
@@ -30,12 +36,6 @@ class PrincipalType(StrEnum):
     GROUP = "Group"
 
 
-class Outcome(StrEnum):
-    SUCCESS = "success"
-    FAILED = "failed"
-    UNKNOWN = "unknown"
-
-
 _ATTACH_EVENTS = {f"Attach{kind}Policy": kind for kind in PrincipalType}
 
 
@@ -44,14 +44,6 @@ class Attachment:
     principal_type: PrincipalType
     principal_name: str
     policy_arn: str
-
-
-@dataclass(frozen=True)
-class EventIdentity:
-    identity_type: str | None
-    account_id: str | None
-    arn: str | None
-    principal_id: str | None
 
 
 @dataclass(frozen=True)
@@ -106,13 +98,11 @@ def _parse_approval(raw: object, path: str) -> Attachment:
 def _parse_event(raw: object, path: str) -> IAMEvent:
     event = expect_object(raw, path)
     event_id = expect_nonblank_string(event.get("eventID"), f"{path}.eventID")
-    event_time = _optional_string(event, "eventTime", path)
+    event_time = optional_string(event, "eventTime", path)
     source = expect_nonblank_string(event.get("eventSource"), f"{path}.eventSource")
     name = expect_nonblank_string(event.get("eventName"), f"{path}.eventName")
-    identity = _parse_identity(event.get("userIdentity"), f"{path}.userIdentity")
-    error_code = _optional_string(event, "errorCode", path)
-    error_message = _optional_string(event, "errorMessage", path)
-    outcome = Outcome.FAILED if error_code or error_message else Outcome.SUCCESS
+    identity = parse_identity(event.get("userIdentity"), f"{path}.userIdentity")
+    outcome, error_code = completed_call_outcome(event, path)
     if source == "signin.amazonaws.com" and name == "ConsoleLogin":
         outcome = _console_login_outcome(event.get("responseElements"), outcome, path)
 
@@ -143,32 +133,6 @@ def _console_login_outcome(raw: object, outcome: Outcome, path: str) -> Outcome:
             f"{response_path}.ConsoleLogin: success conflicts with an error field"
         )
     return Outcome.SUCCESS
-
-
-def _parse_identity(raw: object, path: str) -> EventIdentity:
-    identity = expect_object(raw, path)
-    kind = _optional_string(identity, "type", path)
-    account = _optional_string(identity, "accountId", path)
-    arn = _optional_string(identity, "arn", path)
-    principal = _optional_string(identity, "principalId", path)
-    if account is not None and not _ACCOUNT_ID.fullmatch(account):
-        raise FixtureError(f"{path}.accountId: expected a 12-digit account ID")
-    if kind == "Root":
-        if account is None:
-            raise FixtureError(f"{path}.accountId: required for Root identity")
-        if arn is not None and not re.fullmatch(
-            rf"arn:aws(?:-[a-z0-9]+)*:iam::{account}:root", arn
-        ):
-            raise FixtureError(
-                f"{path}.arn: expected the root ARN for the supplied account ID"
-            )
-    return EventIdentity(kind, account, arn, principal)
-
-
-def _optional_string(record: JSONObject, key: str, path: str) -> str | None:
-    if key in record:
-        return expect_nonblank_string(record[key], f"{path}.{key}")
-    return None
 
 
 def _parse_event_attachment(

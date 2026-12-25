@@ -8,8 +8,10 @@ All scan modes share the UTF-8 JSON loader, the typed
 evaluation. It writes a JSON array to stdout with exit code 0 for no findings
 or 1 for findings. Invalid or unavailable fixture data, unreadable input, and
 usage errors produce diagnostics on stderr and exit code 2 with empty stdout.
-Fixture validation rejects duplicate JSON keys. The scanner runs offline and
-performs detection only.
+Fixture validation rejects duplicate JSON keys. The scanner implements all
+twelve policies in the [initial catalogue](../../policies/README.md) and
+performs detection only. The CLI reads supplied local fixtures. It does not
+consume live CloudTrail, EventBridge, or AWS API data.
 
 ### EC2 security groups
 
@@ -188,6 +190,55 @@ different account-level approvals. The detector checks the recorded change
 against the supplied allowlist. It has no live AWS lookup or historical
 approval state.
 
+### CloudTrail logging activity
+
+`sentinelops scan --resource-type cloudtrail-event --input PATH` accepts a
+single completed synthetic management event object or an array of such records.
+An empty array is valid. Raw CloudTrail log files with a `Records` wrapper,
+CloudTrail LookupEvents responses, and EventBridge envelopes are outside the
+fixture format.
+
+| Field | Accepted values |
+| --- | --- |
+| `eventID` | Required identifier using ASCII letters, digits, hyphens, or underscores. CloudTrail UUIDs fit this format. |
+| `eventSource`, `eventName` | Required dotted service hostname and API name. API names start with an ASCII letter and can contain ASCII letters, digits, and underscores. Policy matching is case-sensitive. |
+| `requestParameters.name` | Required for successful in-scope calls. Accepts a concrete trail name or `arn:<partition>:cloudtrail:<region>:<account>:trail/<name>`. Names use 3–128 ASCII letters, digits, dots, underscores, or hyphens with alphanumeric endpoints, no adjacent punctuation, and no IPv4-style names. The ARN requires an AWS partition, Region identifier, and 12-digit account ID. |
+| `recipientAccountId`, `awsRegion`, `eventTime` | Optional. If supplied, require a 12-digit account ID, an AWS Region identifier such as `us-east-1`, and a nonblank timestamp string respectively. |
+| `userIdentity` | Optional object. If supplied, `type`, `accountId`, `arn`, and `principalId` are nonblank strings. Account IDs require 12 digits. The ARN must be a concrete AWS ARN and agree with the actor account ID when both specify an account. Root identities require an account ID and a matching root ARN if the ARN is supplied. |
+| `errorCode`, `errorMessage` | Optional nonblank strings. Either marks a failure. Without either, the completed-call fixture represents success. |
+
+The CloudTrail loader shares identity and completed-call outcome validation
+with IAM. A failed matching operation may omit `requestParameters`, use
+`null`, or supply a partial object. In that object, any `name` supplied must
+still be valid. Unrelated operations are checked for common event fields and
+can use their own request shapes. `responseElements` and other unconsumed
+metadata are ignored. A null response is normal for completed void calls.
+
+The shared record loader compares parsed records and collapses repeated
+IDs when retained fields agree. A difference in any retained field, such
+as a different target, caller, or outcome, causes a fixture error. Error
+messages affect the outcome and are discarded. Error codes remain in the
+parsed record. Duplicate comparison ignores unconsumed metadata and keeps
+trail names and ARNs as supplied. Two operations on one trail with different
+event IDs remain distinct.
+
+`CloudTrailDetector` reports one CRITICAL finding per successful in-scope
+event in ascending event ID order. Only the exact source
+`cloudtrail.amazonaws.com` with `StopLogging` or `DeleteTrail` can match.
+LOG-001 records a successful stop-logging call. LOG-002 records a successful
+trail deletion. Both use the supplied target as `resource_id`. Evidence
+contains the target, event ID, name, source, outcome, and available time,
+recipient account, Region, and caller identity fields. Missing optional
+evidence is `null`. The recipient account comes from the event and remains
+distinct from the caller account. The recorded Region describes the event.
+A supplied trail ARN retains its embedded account and Region.
+
+Successful operations establish only what the supplied event records. The
+detector cannot determine current logging status, whether other trails are
+operating, or whether an administrator authorized the event. It does not
+authenticate fixture provenance or check current log delivery. Recommendations
+are for operator review. The scanner performs no remediation.
+
 ## Planned event intake and evaluation
 
 1. AWS Config configuration item changes arrive through Amazon EventBridge.
@@ -217,6 +268,7 @@ omit secrets and sensitive payload fields.
 
 Run `make setup` to set up the Python 3.12 uv environment. Scan the synthetic
 examples with `uv run --offline --locked sentinelops scan --input PATH`,
-using a file from `examples/security-groups`, or use the S3 and IAM commands above.
+using a file from `examples/security-groups`, or select another scan mode
+from the sections above.
 Run `make test` for smoke, policy, validation, and CLI tests with coverage.
 Run `make lint` and `make format-check` to check source files with Ruff.

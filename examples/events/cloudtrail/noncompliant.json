@@ -1,0 +1,48 @@
+[
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "principalId": "AROAEXAMPLEAUDITROLE:change-window",
+      "arn": "arn:aws:sts::111122223333:assumed-role/AuditOperator/change-window",
+      "accountId": "111122223333"
+    },
+    "eventTime": "2026-04-05T14:02:00Z",
+    "eventSource": "cloudtrail.amazonaws.com",
+    "eventName": "DeleteTrail",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "requestParameters": {
+      "name": "arn:aws:cloudtrail:us-east-1:111122223333:trail/retired-audit"
+    },
+    "responseElements": null,
+    "eventID": "44444444-4444-4444-8444-000000000002",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management"
+  },
+  {
+    "eventVersion": "1.09",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "principalId": "AROAEXAMPLEAUDITROLE:change-window",
+      "arn": "arn:aws:sts::111122223333:assumed-role/AuditOperator/change-window",
+      "accountId": "111122223333"
+    },
+    "eventTime": "2026-04-05T14:01:00Z",
+    "eventSource": "cloudtrail.amazonaws.com",
+    "eventName": "StopLogging",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.20",
+    "requestParameters": {
+      "name": "organization-audit"
+    },
+    "responseElements": null,
+    "eventID": "44444444-4444-4444-8444-000000000001",
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management"
+  }
+]

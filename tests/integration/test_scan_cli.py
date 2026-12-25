@@ -429,3 +429,67 @@ def test_scan_iam_deterministic_for_reordered_and_repeated_records(
     second = run_cli(*args, str(reordered))
     assert first.returncode == second.returncode == 1
     assert first.stdout == second.stdout
+
+
+CLOUDTRAIL_EVENTS = FIXTURES.parent / "events" / "cloudtrail"
+CLOUDTRAIL_ARGS = ("scan", "--resource-type", "cloudtrail-event", "--input")
+
+
+@pytest.mark.parametrize(
+    ("fixture", "status", "policies"),
+    [
+        ("compliant.json", 0, []),
+        ("failed-operation.json", 0, []),
+        ("noncompliant.json", 1, ["LOG-001", "LOG-002"]),
+        ("malformed.json", 2, []),
+    ],
+)
+def test_scan_cloudtrail_examples(
+    fixture: str, status: int, policies: list[str]
+) -> None:
+    result = run_cli(*CLOUDTRAIL_ARGS, str(CLOUDTRAIL_EVENTS / fixture))
+    assert result.returncode == status
+    if status == 2:
+        assert result.stdout == ""
+        assert "$[1].requestParameters.name" in result.stderr
+    else:
+        assert result.stderr == ""
+        findings = json.loads(result.stdout)
+        assert [finding["policy_id"] for finding in findings] == policies
+        assert all(finding["severity"] == "CRITICAL" for finding in findings)
+        assert all(
+            finding["evidence"][0]["outcome"] == "success" for finding in findings
+        )
+
+
+def test_scan_cloudtrail_reorders_and_deduplicates_events(tmp_path: Path) -> None:
+    original = CLOUDTRAIL_EVENTS / "noncompliant.json"
+    payload = json.loads(original.read_text(encoding="utf-8"))
+    duplicate = {**payload[0], "sourceIPAddress": "192.0.2.21"}
+    shuffled = tmp_path / "shuffled.json"
+    shuffled.write_text(json.dumps([*reversed(payload), duplicate]), encoding="utf-8")
+    first = run_cli(*CLOUDTRAIL_ARGS, str(original))
+    second = run_cli(*CLOUDTRAIL_ARGS, str(shuffled))
+    assert first.returncode == second.returncode == 1
+    assert first.stdout == second.stdout
+
+
+def test_scan_cloudtrail_conflicts_produce_no_output(tmp_path: Path) -> None:
+    original = CLOUDTRAIL_EVENTS / "noncompliant.json"
+    payload = json.loads(original.read_text(encoding="utf-8"))
+    conflict = {**payload[0], "errorCode": "AccessDenied"}
+    path = tmp_path / "conflict.json"
+    path.write_text(json.dumps([*payload, conflict]), encoding="utf-8")
+    result = run_cli(*CLOUDTRAIL_ARGS, str(path))
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "$[2]: conflicting events" in result.stderr
+
+
+def test_scan_cloudtrail_rejects_iam_approvals() -> None:
+    result = run_cli(
+        *CLOUDTRAIL_ARGS, str(CLOUDTRAIL_EVENTS / "compliant.json"), *IAM_APPROVALS
+    )
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "--approvals is only valid with --resource-type iam-event" in result.stderr
