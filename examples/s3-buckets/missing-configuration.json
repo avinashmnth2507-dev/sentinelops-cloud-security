@@ -1,0 +1,6 @@
+{
+  "BucketName": "sentinelops-example-legacy-archive",
+  "PolicyStatus": {"IsPublic": false},
+  "PublicAccessBlockConfiguration": null,
+  "Versioning": {"Status": "Enabled"}
+}

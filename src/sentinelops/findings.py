@@ -6,6 +6,7 @@ from typing import Protocol
 
 
 class Severity(StrEnum):
+    MEDIUM = "MEDIUM"
     HIGH = "HIGH"
     CRITICAL = "CRITICAL"
 

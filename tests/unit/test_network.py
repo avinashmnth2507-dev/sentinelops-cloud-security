@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from sentinelops import security_groups
+from sentinelops import fixtures
 from sentinelops.detectors.network import IngressEvidence, NetworkDetector
 from sentinelops.findings import Severity
 from sentinelops.security_groups import (
@@ -229,6 +229,6 @@ def test_json_decoder_nesting_error_is_reported(
 ) -> None:
     path = tmp_path / "fixture.json"
     path.write_text("[]", encoding="utf-8")
-    monkeypatch.setattr(security_groups.json, "loads", Mock(side_effect=RecursionError))
+    monkeypatch.setattr(fixtures.json, "loads", Mock(side_effect=RecursionError))
     with pytest.raises(FixtureError, match="JSON nesting is too deep"):
         load_security_groups(path)

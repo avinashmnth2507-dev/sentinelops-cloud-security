@@ -1,27 +1,31 @@
 # SentinelOps
 
-SentinelOps scans local AWS EC2 security group JSON fixtures for unrestricted
-ingress. The scanner runs with Python 3.12 and standard-library dependencies.
+SentinelOps scans local AWS EC2 security group and S3 bucket JSON fixtures.
+The scanner runs with Python 3.12 and standard-library dependencies.
 It performs detection only and requires no AWS account, credentials, or
 container runtime.
 
 ## Implemented
 
 - Installable Python 3.12 package and CLI with help and version commands.
-- Deterministic JSON findings for four ingress policies.
+- Deterministic JSON findings for four EC2 ingress and three S3 storage policies.
 - Synthetic fixtures, pytest policy and CLI tests, and Ruff checks.
 
 ## Scan a fixture
 
 ```sh
 make setup
-uv run --locked sentinelops scan --input examples/security-groups/compliant.json
-uv run --locked sentinelops scan --input examples/security-groups/noncompliant.json
+uv run --offline --locked sentinelops scan --input examples/security-groups/compliant.json
+uv run --offline --locked sentinelops scan --input examples/security-groups/noncompliant.json
+uv run --offline --locked sentinelops scan --resource-type s3 --input examples/s3-buckets/compliant.json
+uv run --offline --locked sentinelops scan --resource-type s3 --input examples/s3-buckets/noncompliant.json
+uv run --offline --locked sentinelops scan --resource-type s3 --input examples/s3-buckets/missing-configuration.json
+uv run --offline --locked sentinelops scan --resource-type s3 --input examples/s3-buckets/malformed.json
 ```
 
-The compliant fixture prints `[]`. The noncompliant fixture produces one
-finding for each implemented policy. Successful scans write a JSON array to
-stdout. Each finding contains `policy_id`, `severity`, `resource_id`,
+The default resource type is `security-group`. Both compliant fixtures print
+`[]`. Successful scans write a JSON array to stdout. Each finding contains
+`policy_id`, `severity`, `resource_id`,
 `description`, `evidence`, and `recommended_action`.
 
 | Exit code | Meaning |
@@ -30,7 +34,7 @@ stdout. Each finding contains `policy_id`, `severity`, `resource_id`,
 | `1` | Scan completed with one or more findings. |
 | `2` | Invalid command usage, unreadable file, or invalid or incomplete fixture. Errors go to stderr and produce no findings output. |
 
-## Policies and scope
+## EC2 ingress policies
 
 | Policy | Severity | Matches unrestricted ingress from |
 | --- | --- | --- |
@@ -45,13 +49,59 @@ The initial definition of unrestricted access is exactly the canonical CIDRs
 inclusive bounds and accept `tcp` (case-insensitive), `"6"`, and `6`.
 The scanner does not combine CIDR blocks or inspect narrower public ranges,
 resolve referenced security groups or prefix lists, or establish effective
-network reachability. Egress and non-EC2 services are outside the scan scope.
+network reachability. Egress is outside the scope of the network detector.
 
 Pass a UTF-8 JSON file containing one security group, an array of security
 groups, or a complete EC2 response object with a `SecurityGroups` array. Each
 group needs `GroupId` and `IpPermissions`. Use an empty `IpPermissions`
 array for a group with no ingress. See the architecture overview for the
 validation and output details.
+
+## S3 storage policies
+
+| Policy | Severity | Condition |
+| --- | --- | --- |
+| S3-001 | CRITICAL | The supplied `PolicyStatus.IsPublic` is `true`. |
+| S3-002 | HIGH | Bucket-level Block Public Access is explicitly absent or at least one of its four settings is disabled. |
+| S3-003 | MEDIUM | Versioning has never been enabled or is suspended under the SentinelOps data-protection policy. |
+
+An S3 fixture contains one bucket object or an array of bucket objects.
+Each bucket requires these fields.
+
+| Field | Accepted values |
+| --- | --- |
+| `BucketName` | A nonblank string used as the resource identifier. |
+| `PolicyStatus` | An object with a required boolean `IsPublic`. |
+| `PublicAccessBlockConfiguration` | An object with boolean `BlockPublicAcls`, `IgnorePublicAcls`, `BlockPublicPolicy`, and `RestrictPublicBuckets`, or explicit `null` for confirmed absence. |
+| `Versioning` | An object with `Status` equal to `Enabled`, `Suspended`, or the synthetic marker `Unversioned` for confirmed never-enabled versioning. |
+
+Missing or invalid required data fails the entire scan with exit code `2`.
+Use `null` for Public Access Block only when its absence is known. Unknown or
+unavailable values are fixture errors. The missing-configuration example
+reports S3-002 with a `null` observation. The malformed example has a partial
+settings object and reports its missing field on stderr.
+
+The noncompliant S3 example prints four findings, including this one.
+
+```json
+{
+  "policy_id": "S3-002",
+  "severity": "HIGH",
+  "resource_id": "sentinelops-example-legacy-media",
+  "description": "Bucket-level S3 Block Public Access is absent or has disabled settings.",
+  "evidence": [
+    {"field": "PublicAccessBlockConfiguration.IgnorePublicAcls", "observed": false},
+    {"field": "PublicAccessBlockConfiguration.RestrictPublicBuckets", "observed": false}
+  ],
+  "recommended_action": "Configure all four bucket-level Block Public Access settings as enabled."
+}
+```
+
+S3-001 reports a policy classification only. Effective internet access depends
+on controls beyond this scan, including account-level Block Public Access,
+ACLs, and other access controls. The detector uses the supplied classification
+without evaluating IAM policy documents. S3-003 is a project-specific
+data-protection check. The S3 fixtures model general-purpose buckets.
 
 ## Local development
 
@@ -65,6 +115,7 @@ uv run --locked sentinelops --help
 uv run --locked sentinelops scan --help
 uv run --locked python -m sentinelops --version
 make test
+uv run --offline --locked pytest --cov=sentinelops --cov-branch --cov-report=term-missing
 make lint
 make format-check
 ```

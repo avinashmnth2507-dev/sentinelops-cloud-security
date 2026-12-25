@@ -1,0 +1,23 @@
+[
+  {
+    "BucketName": "sentinelops-example-public-downloads",
+    "PolicyStatus": {"IsPublic": true},
+    "PublicAccessBlockConfiguration": {
+      "BlockPublicAcls": true,
+      "IgnorePublicAcls": true,
+      "BlockPublicPolicy": false,
+      "RestrictPublicBuckets": false
+    },
+    "Versioning": {"Status": "Enabled"}
+  },
+  {
+    "BucketName": "sentinelops-example-partial-export",
+    "PolicyStatus": {"IsPublic": false},
+    "PublicAccessBlockConfiguration": {
+      "BlockPublicAcls": true,
+      "IgnorePublicAcls": true,
+      "BlockPublicPolicy": true
+    },
+    "Versioning": {"Status": "Enabled"}
+  }
+]

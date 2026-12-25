@@ -164,3 +164,134 @@ def test_scan_help_and_usage(
     result = run_cli(*args)
     assert result.returncode == status
     assert message in getattr(result, stream)
+
+
+S3_FIXTURES = FIXTURES.parent / "s3-buckets"
+
+
+@pytest.mark.parametrize(
+    ("name", "status", "expected"),
+    [
+        ("compliant.json", 0, []),
+        (
+            "noncompliant.json",
+            1,
+            [
+                (
+                    "sentinelops-example-imports",
+                    "S3-003",
+                    "MEDIUM",
+                    [("Versioning.Status", "Unversioned")],
+                ),
+                (
+                    "sentinelops-example-legacy-media",
+                    "S3-001",
+                    "CRITICAL",
+                    [("PolicyStatus.IsPublic", True)],
+                ),
+                (
+                    "sentinelops-example-legacy-media",
+                    "S3-002",
+                    "HIGH",
+                    [
+                        ("PublicAccessBlockConfiguration.IgnorePublicAcls", False),
+                        ("PublicAccessBlockConfiguration.RestrictPublicBuckets", False),
+                    ],
+                ),
+                (
+                    "sentinelops-example-legacy-media",
+                    "S3-003",
+                    "MEDIUM",
+                    [("Versioning.Status", "Suspended")],
+                ),
+            ],
+        ),
+        (
+            "missing-configuration.json",
+            1,
+            [
+                (
+                    "sentinelops-example-legacy-archive",
+                    "S3-002",
+                    "HIGH",
+                    [("PublicAccessBlockConfiguration", None)],
+                ),
+            ],
+        ),
+    ],
+)
+def test_scan_s3_examples(name: str, status: int, expected: list[tuple]) -> None:
+    result = run_cli(
+        "scan", "--resource-type", "s3", "--input", str(S3_FIXTURES / name)
+    )
+    assert result.returncode == status
+    assert result.stderr == ""
+    assert [
+        (
+            item["resource_id"],
+            item["policy_id"],
+            item["severity"],
+            [(entry["field"], entry["observed"]) for entry in item["evidence"]],
+        )
+        for item in json.loads(result.stdout)
+    ] == expected
+
+
+def test_scan_s3_validates_entire_inventory(tmp_path: Path) -> None:
+    path = S3_FIXTURES / "malformed.json"
+    result = run_cli("scan", "--resource-type", "s3", "--input", str(path))
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert str(path) in result.stderr
+    assert "$[1].PublicAccessBlockConfiguration.RestrictPublicBuckets" in result.stderr
+
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    del payload[1]["PolicyStatus"]
+    unavailable = tmp_path / "unavailable.json"
+    unavailable.write_text(json.dumps(payload), encoding="utf-8")
+    result = run_cli("scan", "--resource-type", "s3", "--input", str(unavailable))
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "$[1].PolicyStatus" in result.stderr
+
+
+def test_scan_s3_output_is_identical_after_reordering_and_repeating_buckets(
+    tmp_path: Path,
+) -> None:
+    original = S3_FIXTURES / "noncompliant.json"
+    payload = json.loads(original.read_text(encoding="utf-8"))
+    reordered = tmp_path / "reordered.json"
+    reordered.write_text(json.dumps([*reversed(payload), payload[0]]), encoding="utf-8")
+    args = ("scan", "--resource-type", "s3", "--input")
+    first = run_cli(*args, str(original))
+    second = run_cli(*args, str(reordered))
+    assert first.returncode == second.returncode == 1
+    assert first.stdout == second.stdout
+
+
+def test_scan_explicit_security_group_matches_default() -> None:
+    path = str(FIXTURES / "noncompliant.json")
+    default = run_cli("scan", "--input", path)
+    explicit = run_cli("scan", "--resource-type", "security-group", "--input", path)
+    assert (explicit.returncode, explicit.stdout, explicit.stderr) == (
+        default.returncode,
+        default.stdout,
+        default.stderr,
+    )
+
+
+@pytest.mark.parametrize(
+    ("resource_type", "path", "message"),
+    [
+        ("unknown", S3_FIXTURES / "compliant.json", "invalid choice"),
+        ("s3", FIXTURES / "compliant.json", "$.BucketName"),
+        ("security-group", S3_FIXTURES / "compliant.json", "$.GroupId"),
+    ],
+)
+def test_scan_rejects_unknown_or_mismatched_resource_type(
+    resource_type: str, path: Path, message: str
+) -> None:
+    result = run_cli("scan", "--resource-type", resource_type, "--input", str(path))
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert message in result.stderr

@@ -1,20 +1,22 @@
 """Load and validate the ingress fields of EC2 security group fixtures."""
 
-import json
 import re
 from dataclasses import dataclass
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
-from typing import Never
+
+from sentinelops.fixtures import FixtureError as FixtureError
+from sentinelops.fixtures import (
+    JSONObject,
+    expect_array,
+    expect_nonblank_string,
+    expect_object,
+    load_json_fixture,
+)
 
 type Network = IPv4Network | IPv6Network
-type JSONObject = dict[str, object]
 
 _PROTOCOL_NUMBERS = {"tcp": 6, "udp": 17, "icmp": 1, "icmpv6": 58}
-
-
-class FixtureError(ValueError):
-    """The fixture could not be parsed as supported security group data."""
 
 
 @dataclass(frozen=True)
@@ -32,37 +34,7 @@ class SecurityGroup:
 
 def load_security_groups(path: Path) -> tuple[SecurityGroup, ...]:
     """Read a UTF-8 JSON fixture and validate it before returning any groups."""
-    content = path.read_text(encoding="utf-8")
-    try:
-        raw = json.loads(
-            content,
-            object_pairs_hook=_unique_object,
-            parse_constant=_reject_constant,
-        )
-    except json.JSONDecodeError as error:
-        raise FixtureError(
-            f"invalid JSON at line {error.lineno}, column {error.colno}: {error.msg}"
-        ) from error
-    except RecursionError as error:
-        raise FixtureError("JSON nesting is too deep") from error
-    except FixtureError:
-        raise
-    except ValueError as error:
-        raise FixtureError(f"invalid JSON: {error}") from error
-    return parse_security_groups(raw)
-
-
-def _unique_object(pairs: list[tuple[str, object]]) -> JSONObject:
-    result: JSONObject = {}
-    for key, value in pairs:
-        if key in result:
-            raise FixtureError(f"duplicate JSON key {key!r}")
-        result[key] = value
-    return result
-
-
-def _reject_constant(value: str) -> Never:
-    raise FixtureError(f"invalid JSON constant {value}")
+    return parse_security_groups(load_json_fixture(path))
 
 
 def parse_security_groups(raw: object) -> tuple[SecurityGroup, ...]:
@@ -73,7 +45,7 @@ def parse_security_groups(raw: object) -> tuple[SecurityGroup, ...]:
         if raw.get("NextToken") is not None:
             raise FixtureError("$.NextToken: use a complete, unpaginated fixture")
         group_path = "$.SecurityGroups"
-        entries = _array(raw["SecurityGroups"], group_path)
+        entries = expect_array(raw["SecurityGroups"], group_path)
     elif isinstance(raw, list):
         group_path = "$"
         entries = raw
@@ -93,10 +65,10 @@ def parse_security_groups(raw: object) -> tuple[SecurityGroup, ...]:
 
 
 def _parse_group(raw: object, path: str) -> SecurityGroup:
-    group = _object(raw, path)
-    resource_id = _nonblank_string(group.get("GroupId"), f"{path}.GroupId")
+    group = expect_object(raw, path)
+    resource_id = expect_nonblank_string(group.get("GroupId"), f"{path}.GroupId")
     permissions_path = f"{path}.IpPermissions"
-    permissions = _array(group.get("IpPermissions"), permissions_path)
+    permissions = expect_array(group.get("IpPermissions"), permissions_path)
     return SecurityGroup(
         resource_id,
         tuple(
@@ -107,7 +79,7 @@ def _parse_group(raw: object, path: str) -> SecurityGroup:
 
 
 def _parse_permission(raw: object, path: str) -> IngressPermission:
-    permission = _object(raw, path)
+    permission = expect_object(raw, path)
     protocol = _protocol(permission.get("IpProtocol"), f"{path}.IpProtocol")
     tcp_ports = _parse_ports(permission, protocol, path)
 
@@ -120,16 +92,18 @@ def _parse_permission(raw: object, path: str) -> IngressPermission:
         ("UserIdGroupPairs", "GroupId", None),
     ):
         field_path = f"{path}.{field}"
-        for index, entry in enumerate(_array(permission.get(field, []), field_path)):
+        for index, entry in enumerate(
+            expect_array(permission.get(field, []), field_path)
+        ):
             entry_path = f"{field_path}[{index}]"
-            source = _object(entry, entry_path)
+            source = expect_object(entry, entry_path)
             if version is None:
                 id_field = (
                     "GroupName"
                     if field == "UserIdGroupPairs" and "GroupId" not in source
                     else key
                 )
-                _nonblank_string(source.get(id_field), f"{entry_path}.{id_field}")
+                expect_nonblank_string(source.get(id_field), f"{entry_path}.{id_field}")
             else:
                 networks.append(
                     _network(source.get(key), version, f"{entry_path}.{key}")
@@ -183,7 +157,7 @@ def _parse_ports(
 
 
 def _network(value: object, version: int, path: str) -> Network:
-    cidr = _nonblank_string(value, path)
+    cidr = expect_nonblank_string(value, path)
     if not re.fullmatch(r"[^%/]+/[0-9]{1,3}", cidr):
         raise FixtureError(f"{path}: expected a CIDR with a numeric prefix length")
     try:
@@ -193,24 +167,6 @@ def _network(value: object, version: int, path: str) -> Network:
     if network.version != version:
         raise FixtureError(f"{path}: expected an IPv{version} CIDR")
     return network
-
-
-def _object(value: object, path: str) -> JSONObject:
-    if not isinstance(value, dict):
-        raise FixtureError(f"{path}: expected an object")
-    return value
-
-
-def _array(value: object, path: str) -> list[object]:
-    if not isinstance(value, list):
-        raise FixtureError(f"{path}: expected an array")
-    return value
-
-
-def _nonblank_string(value: object, path: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise FixtureError(f"{path}: expected a non-empty string")
-    return value
 
 
 def _integer(value: object, minimum: int, maximum: int, path: str) -> int:
