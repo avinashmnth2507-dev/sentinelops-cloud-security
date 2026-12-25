@@ -1,0 +1,11 @@
+{
+  "SchemaVersion": 1,
+  "ApprovedAttachments": [
+    {
+      "RecipientAccountId": "111122223333",
+      "PrincipalType": "Role",
+      "PrincipalName": "ArtifactReader",
+      "PolicyArn": "arn:aws:iam::aws:policy/ReadOnlyAccess"
+    }
+  ]
+}

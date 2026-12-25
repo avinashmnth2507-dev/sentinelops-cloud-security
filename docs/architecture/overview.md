@@ -198,21 +198,13 @@ uv run --offline --locked sentinelops scan --resource-type iam-event --input exa
 
 #### Attachment approval configuration
 
-Every `iam-event` and `inventory` scan requires an explicit `--approvals` path. Use a trusted
-file maintained independently of event producers. Its sole top-level field
-is `ApprovedAttachments`. Each entry has exactly `PrincipalType` (`Role`,
-`User`, or `Group`), `PrincipalName` (an IAM name without a path), and
-`PolicyArn` (a concrete IAM managed policy ARN). The detector matches the
-three values as one case-sensitive tuple. Duplicate tuples collapse and an
-empty array approves nothing. Missing, unreadable, or malformed configuration
-fails the scan. Event-supplied approval fields have no effect.
-
-The tuple describes an approved attachment combination. It carries no account
-scope beyond what is in the policy ARN, approval time window, or caller
-constraint. Use a separately scoped configuration for event streams with
-different account-level approvals. The detector checks the recorded change
-against the supplied allowlist. It has no live AWS lookup or historical
-approval state.
+The IAM event scanner, inventory scanner, and replay take a trusted
+`--approvals` file. The Lambda-compatible handler loads the approval file
+from deployment configuration and requires the versioned account-scoped
+format. Scoped matching combines the explicitly validated recipient
+account and the exact principal type, principal name, and policy ARN.
+The caller account and policy owner account are separate fields. See the
+[approval schema](../approval-schema.md) for validation and legacy CLI scope.
 
 ### CloudTrail logging activity
 
@@ -316,8 +308,9 @@ composite primary key and stores the SHA-256 fingerprint of canonical
 CloudTrail JSON, the routing status, and whether event checks ran. Its
 context is implicit in the singleton. Payloads, caller details, delivery
 metadata, resource hints, approval tuples, and findings stay out of the
-database. The approval tuple still matches principal type, name, and policy
-ARN without recipient-account scoping.
+database. Scoped approval fingerprints include the schema version and
+recipient-account semantics. Existing legacy fingerprints are preserved
+and require a separate ledger path when switching to scoped approvals.
 
 After validating the whole input and approval file, replay opens a single
 `BEGIN IMMEDIATE` transaction. Schema initialization, context checks,
@@ -338,12 +331,35 @@ Each report counts pending work only for its submitted batch. See the
 [ledger decision record](../adr/0002-local-event-ledger.md) for versioning,
 limits, and the post-commit delivery gap.
 
+## Local Lambda-compatible processing
+
+`lambda_handler` loads a trusted account-scoped approval file selected by
+`SENTINELOPS_APPROVALS_FILE`. It uses `process_event` to validate one
+synthetic EventBridge envelope, construct the existing replay router, and
+evaluate the same event detectors as replay. The processing function
+accepts trusted approvals and a router factory explicitly. Snapshot-required
+results carry pending work and any target hints. The structured response
+can also carry event findings from the same invocation.
+
+The handler runs locally through the conventional Python signature. It
+uses no AWS API, local or distributed ledger, discovery, notification,
+or remediation adapter. The log records processing status, count, and
+correlation identifiers without including event or finding payloads.
+Invalid inputs, invalid configuration, and unexpected failures raise
+exceptions. See the [local handler reference](../cli.md#local-lambda-invocation)
+and [decision record](../adr/0003-lambda-compatible-event-processing.md).
+
 ## Planned event intake and evaluation
 
 Future adapters can use the local replay models for CloudTrail activity
 and the existing resource models for AWS Config snapshots. Production intake
-would need to establish provenance and handle retries and durable state. The local CLI and inventory envelope remain usable
-as offline fixtures for that work.
+would need to establish provenance, select a retry and failure-handling
+policy, and persist results and snapshot work before acknowledging
+processing. A future snapshot resolver needs trusted resource identity
+and the correct account and Region access. Durable state and notification
+adapters need explicit ownership of deduplication and delivery retries.
+The local CLI and inventory envelope remain usable as offline fixtures
+for that work.
 
 1. AWS Config configuration item changes arrive through Amazon EventBridge.
    Rules route selected resource events to an Amazon SQS queue for buffering.

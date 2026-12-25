@@ -58,11 +58,11 @@ handling of unrelated metadata. Equivalent normalized snapshots and events
 collapse within a section, and conflicting records with the same ID fail.
 Repeated security group IDs merge ingress permissions as in standalone mode.
 
-Supply approvals independently of the inventory and its event producers. A
-trusted approval file has the sole key `ApprovedAttachments`. Its entries
-identify a principal type, principal name, and managed policy ARN. An explicit
-`{"ApprovedAttachments": []}` approves nothing. An event field claiming
-approval has no effect. See the [approval rules](architecture/overview.md#attachment-approval-configuration).
+Supply approvals independently of the inventory and its event producers.
+Both the account-scoped version 1 and legacy CLI formats are accepted.
+Scoped IAM scans require a valid `recipientAccountId` on successful
+attachments. An explicit empty allowlist approves nothing. See the
+[approval schema](approval-schema.md).
 
 An empty section means the scan received zero records for that section.
 The CLI uses supplied synthetic snapshots and completed event records.
@@ -192,15 +192,11 @@ Without `--state-db`, deduplication lasts for the input batch.
 | `unsupported_events`, `snapshot_required_events`, `ignored_events` | Unique records with the respective status. A snapshot-required record can also contribute to `evaluated_events`. |
 | `findings` | Total findings. One event can contribute more than one. |
 
-The required trusted approval file uses the existing `ApprovedAttachments`
-schema. Event-supplied approvals have no effect. Entries match principal
-type, principal name, and policy ARN. The tuple has no recipient-account
-field. An entry using an AWS-managed policy ARN can match the same
-principal type and name in multiple accounts. An account embedded in a
-customer-managed policy ARN identifies the policy and gives no independent
-recipient-account check. Scope batches and allowlists to the accounts and
-approvals under review. This check uses the supplied configuration as it
-exists at replay time.
+The required trusted file accepts the account-scoped and legacy CLI
+formats. Scoped matches validate the CloudTrail recipient account in
+addition to principal type, name, and policy ARN. Legacy approvals can
+match across multiple accounts. Any approval claims in event payloads
+have no effect. [Approval schema and scope](approval-schema.md)
 
 | Code | Meaning |
 | --- | --- |
@@ -238,8 +234,10 @@ rejects the whole batch. EventBridge IDs never participate in the key.
 A ledger is bound to one replay semantics version and one fingerprint of
 the validated approval set. Formatting, approval order, and repeated
 identical entries leave the context unchanged. A different effective
-approval set or replay semantics version triggers a context error. Use a
-separate ledger path for a new context.
+approval set, scope, schema, or replay semantics version triggers a context
+error. Old ledgers remain compatible with unchanged legacy approvals.
+Use a separate ledger path when switching to the scoped schema, even for an
+empty allowlist. A fresh ledger evaluates prior inputs again.
 
 The persistent report adds `previously_processed` per event. A matching
 record from an earlier run uses its stored status and `event_checks_evaluated`
@@ -272,3 +270,65 @@ reports needed for review. Recovering original findings requires re-evaluation
 under the original semantics and approvals, such as a stateless run. Future
 delivery integration needs its own durable recovery design. The ledger
 provides no exactly-once delivery or external notification guarantee.
+
+## Local Lambda invocation
+
+Use the Python 3.12 uv environment from the repository root.
+
+```sh
+SENTINELOPS_APPROVALS_FILE=examples/events/lambda/approvals.json \
+  uv run --offline --locked python scripts/invoke_lambda.py \
+  examples/events/lambda/approved-account.json \
+  examples/events/lambda/other-account.json \
+  examples/events/lambda/multiple-findings.json \
+  examples/events/lambda/snapshot-required.json
+```
+
+The harness invokes the function once per file. It prints one JSON result
+per successful call to stdout and structured logs to stderr. The
+two-argument entry point is `sentinelops.lambda_handler.lambda_handler`.
+Supply exactly one decoded JSON object using the
+[supported EventBridge envelope](#raw-records-and-envelopes). The same
+validated CloudTrail management fields and route table apply. Raw records,
+arrays, SQS batches, and HTTP wrappers are outside the contract. Strict
+envelope validation rejects extra top-level keys. Unconsumed fields inside
+`detail` may carry JSON metadata and have no effect on approval decisions.
+
+Configuration comes only from `SENTINELOPS_APPROVALS_FILE`. The application
+loads that trusted UTF-8 file for each invocation. Schema version 1 is
+required, even when the event has no IAM attachment. Supply an explicit
+empty list when no attachments are approved.
+
+The result has an `event` object with CloudTrail event ID, EventBridge
+delivery ID, recipient account, Region, source, and API name. `outcome`
+describes the operation as `success`, `failed`, or `unknown`. `status`
+and `event_checks_evaluated` use the [replay routing semantics](#routing-and-report).
+`findings` uses the scan finding schema. `snapshot_work` is null unless
+state checks remain pending. An S3 hint includes `resource_type` and
+`bucket_name`. An EC2 hint includes `resource_type`, `group_id`, and
+`group_name`. Unavailable hints are null. The event identity and API name
+remain available for later correlation. The response is a JSON-serializable
+object without HTTP fields.
+
+| Failure | Function behavior |
+| --- | --- |
+| Invalid event or conflicting envelope metadata | Raises `InvalidEventError` before policy evaluation. |
+| Missing, unreadable, malformed, or legacy approvals | Raises `ApprovalConfigurationError`. Configuration is loaded before checking the event. |
+| Unexpected processing failure | Raises `EventProcessingError` at the invocation boundary. The public message omits underlying exception details. Direct calls to `process_event` propagate unexpected failures from the evaluator. |
+
+The harness exits nonzero if loading a fixture or invoking the function
+raises. Unsupported and ignored events are successful classifications.
+Runtime logs include status, finding count when available, and a
+SHA-256 hash of the validated event key on success. A UUID-shaped
+`context.aws_request_id` is included when available. Logs omit raw input,
+approval paths, finding evidence, and caller attributes. Findings can
+contain caller evidence and require access controls where stored or shared.
+
+Cloud integration must restrict invocation sources and protect the trusted
+configuration. Treat invalid input as permanent and quarantine it for
+review. Alert operators on configuration failures and bound retries for
+internal failures. Configure failure handling according to the invocation
+mode. Asynchronous Lambda invocations need a separate durable mechanism
+for consuming successful results and pending work. The local handler opens
+no ledger and evaluates repeated deliveries independently. [Lambda Python handlers](https://docs.aws.amazon.com/lambda/latest/dg/python-handler.html)
+[AWS retry behavior](https://docs.aws.amazon.com/lambda/latest/dg/invocation-retries.html)

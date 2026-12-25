@@ -15,6 +15,7 @@ container runtime.
   and CloudTrail logging.
 - A unified inventory scan and an optional terminal table with severity counts.
 - Offline event replay with per-event findings, snapshot requirements, and optional persistent deduplication.
+- Account-scoped IAM approvals for scan, replay, and a locally tested Lambda-compatible handler.
 - Synthetic fixtures, pytest policy and CLI tests, and Ruff checks.
 
 ## Scan a fixture
@@ -107,6 +108,32 @@ second run. Persistent replay also exits `2` for ledger, context, conflict,
 or evaluation errors. See the [CLI reference](docs/cli.md#persistent-replay)
 for report fields, approval scope, and recovery considerations.
 
+## Invoke the Lambda-compatible handler locally
+
+```sh
+SENTINELOPS_APPROVALS_FILE=examples/events/lambda/approvals.json \
+  uv run --offline --locked python scripts/invoke_lambda.py \
+  examples/events/lambda/approved-account.json \
+  examples/events/lambda/other-account.json \
+  examples/events/lambda/multiple-findings.json \
+  examples/events/lambda/snapshot-required.json
+```
+
+The harness calls `sentinelops.lambda_handler.lambda_handler` with each
+synthetic EventBridge envelope. Both IAM attachments use the same role and
+AWS-managed policy. The event targeting the approved account has zero
+findings. The other account triggers IAM-003 even though its caller is from
+the approved account. The remaining fixtures exercise multiple findings
+and pending snapshot work.
+
+This handler has been tested locally. AWS deployment, event provenance
+checks, durable processing, and resource discovery are future integration
+work. Set `SENTINELOPS_APPROVALS_FILE` to a trusted
+[account-scoped approval file](docs/approval-schema.md). See the
+[local handler reference](docs/cli.md#local-lambda-invocation) for validation
+and failure behavior.
+
+
 ## EC2 ingress policies
 
 | Policy | Severity | Matches unrestricted ingress from |
@@ -198,12 +225,12 @@ uv run --offline --locked sentinelops scan --resource-type iam-event --input exa
 A policy fixture is one object or an array of objects with a `PolicyId` and
 a parsed `PolicyDocument`. An activity fixture is one event or an array of
 events with `eventID`, `eventSource`, `eventName`, and `userIdentity`.
-Event scans require a separate `--approvals` file with an
-`ApprovedAttachments` array. Entries contain `PrincipalType`,
-`PrincipalName`, and `PolicyArn`. An explicit empty array approves nothing.
-Invalid fixtures and missing or invalid approvals exit with code `2`.
-See the [architecture overview](docs/architecture/overview.md#iam-policy-snapshots-and-activity-events)
-for the accepted schemas and outcome rules.
+IAM event scans require a separate `--approvals` file. Scoped approvals
+add `RecipientAccountId` to the principal type, principal name, and policy
+ARN. An explicit empty array approves nothing. Invalid fixtures and
+missing or invalid approvals exit with code `2`.
+[Approval schemas](docs/approval-schema.md)
+[IAM event outcome rules](docs/architecture/overview.md#iam-policy-snapshots-and-activity-events)
 
 IAM-001 identifies a statement pattern. Effective permissions require
 additional evaluation of explicit denies, permission boundaries, service

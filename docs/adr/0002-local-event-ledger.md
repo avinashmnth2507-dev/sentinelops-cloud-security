@@ -26,8 +26,10 @@ scope, including fields omitted from the normalized detector projection and
 excluding EventBridge delivery metadata. Store the digest, routing status and
 event-check flag alongside the key. A single context row binds the database to
 a replay semantics version and the SHA-256 digest of the sorted set of exact
-approval tuples. The SQLite header identifies the application and schema
-version. Update the replay semantics version when event normalization,
+approval tuples. Scoped fingerprints bind the recipient account, approval
+schema version, and scope semantics. Legacy fingerprints preserve their
+existing representation and remain compatible with the same legacy set.
+The SQLite header identifies the application and schema version. Update the replay semantics version when event normalization,
 canonicalization, routing, approval interpretation, or detector behavior
 changes. Assign a new schema version when the storage layout changes. Version 1
 has no migration path. Context or schema incompatibility requires a separate
@@ -48,8 +50,10 @@ One writer at a time is appropriate for bounded local batches. The ledger
 grows with unique events and has no retention policy or automatic pruning.
 Use a local filesystem with SQLite file-locking support and restrict access to
 the ledger and reports. The account, Region and event ID still identify event
-scope. The approval set has no recipient-account field and can match the same
-principal type, name and policy ARN in multiple accounts.
+scope. Legacy approvals can match the same principal type, name and policy
+ARN across accounts. Use a fresh database when switching to account-scoped
+approvals, including empty sets. Earlier events will be evaluated again in
+the new context. [Approval and intake decision](0003-lambda-compatible-event-processing.md)
 
 A recorded `snapshot_required` status tracks a completed event replay with
 pending resource inspection. The current ledger neither discovers resources

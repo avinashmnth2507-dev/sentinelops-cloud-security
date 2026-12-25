@@ -3,7 +3,14 @@
 from dataclasses import dataclass
 
 from sentinelops.findings import Finding, Severity
-from sentinelops.iam_events import Attachment, IAMEvent, Outcome, PrincipalType
+from sentinelops.iam_events import (
+    Attachment,
+    AttachmentApprovals,
+    IAMEvent,
+    Outcome,
+    PrincipalType,
+    ScopedAttachmentApprovals,
+)
 from sentinelops.iam_policies import Effect, IAMPolicy
 
 
@@ -65,8 +72,16 @@ class IAMPolicyDetector:
 
 
 class IAMEventDetector:
-    def __init__(self, approvals: frozenset[Attachment]) -> None:
+    def __init__(self, approvals: AttachmentApprovals) -> None:
         self.approvals = approvals
+
+    def _is_approved(self, attachment: Attachment, recipient: str | None) -> bool:
+        if isinstance(self.approvals, ScopedAttachmentApprovals):
+            return (
+                recipient is not None
+                and (recipient, attachment) in self.approvals.attachments
+            )
+        return attachment in self.approvals
 
     def detect(self, resource: IAMEvent) -> tuple[Finding[EventEvidence], ...]:
         findings: list[Finding[EventEvidence]] = []
@@ -96,7 +111,7 @@ class IAMEventDetector:
         if (
             resource.outcome is Outcome.SUCCESS
             and attachment is not None
-            and attachment not in self.approvals
+            and not self._is_approved(attachment, resource.recipient_account_id)
         ):
             findings.append(
                 Finding(

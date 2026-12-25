@@ -33,12 +33,12 @@ class Inventory:
     cloudtrail_events: tuple[CloudTrailEvent, ...]
 
 
-def load_inventory(path: Path) -> Inventory:
+def load_inventory(path: Path, *, require_recipient: bool = False) -> Inventory:
     """Read and validate every required section before returning an inventory."""
-    return parse_inventory(load_json_fixture(path))
+    return parse_inventory(load_json_fixture(path), require_recipient=require_recipient)
 
 
-def parse_inventory(raw: object) -> Inventory:
+def parse_inventory(raw: object, *, require_recipient: bool = False) -> Inventory:
     inventory = expect_object(raw, "$")
     if "schema_version" not in inventory:
         raise FixtureError("$.schema_version: required field")
@@ -65,7 +65,11 @@ def parse_inventory(raw: object) -> Inventory:
         iam_policies=parse_iam_policies(
             sections["iam_policies"], path="$.iam_policies"
         ),
-        iam_events=parse_iam_events(sections["iam_events"], path="$.iam_events"),
+        iam_events=parse_iam_events(
+            sections["iam_events"],
+            path="$.iam_events",
+            require_recipient=require_recipient,
+        ),
         cloudtrail_events=parse_cloudtrail_events(
             sections["cloudtrail_events"], path="$.cloudtrail_events"
         ),

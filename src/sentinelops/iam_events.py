@@ -12,6 +12,7 @@ from sentinelops.events import (
     completed_call_outcome,
     optional_string,
     parse_identity,
+    validate_account_id,
 )
 from sentinelops.fixtures import (
     FixtureError,
@@ -47,6 +48,17 @@ class Attachment:
     policy_arn: str
 
 
+SCOPED_APPROVALS_VERSION = 1
+
+
+@dataclass(frozen=True)
+class ScopedAttachmentApprovals:
+    attachments: frozenset[tuple[str, Attachment]]
+
+
+type AttachmentApprovals = frozenset[Attachment] | ScopedAttachmentApprovals
+
+
 @dataclass(frozen=True)
 class IAMEvent:
     event_id: str
@@ -57,22 +69,36 @@ class IAMEvent:
     outcome: Outcome
     error_code: str | None
     attachment: Attachment | None
+    recipient_account_id: str | None = None
 
 
-def load_iam_events(path: Path) -> tuple[IAMEvent, ...]:
-    return parse_iam_events(load_json_fixture(path))
-
-
-def parse_iam_events(raw: object, *, path: str = "$") -> tuple[IAMEvent, ...]:
-    return parse_unique_records(
-        raw, parse_iam_event, attrgetter("event_id"), "events", path=path
+def load_iam_events(
+    path: Path, *, require_recipient: bool = False
+) -> tuple[IAMEvent, ...]:
+    return parse_iam_events(
+        load_json_fixture(path), require_recipient=require_recipient
     )
 
 
-def load_attachment_approvals(path: Path) -> frozenset[Attachment]:
-    """Load exact approval tuples from a trusted local configuration file."""
+def parse_iam_events(
+    raw: object, *, path: str = "$", require_recipient: bool = False
+) -> tuple[IAMEvent, ...]:
+    def parse(record: object, record_path: str) -> IAMEvent:
+        return parse_iam_event(record, record_path, require_recipient=require_recipient)
+
+    return parse_unique_records(raw, parse, attrgetter("event_id"), "events", path=path)
+
+
+def load_attachment_approvals(
+    path: Path, *, require_scoped: bool = False
+) -> AttachmentApprovals:
+    """Load exact legacy or versioned account-scoped approvals from a trusted file."""
     try:
         config = expect_object(load_json_fixture(path), "$")
+        if "SchemaVersion" in config:
+            return _parse_scoped_approvals(config)
+        if require_scoped:
+            raise FixtureError("$.SchemaVersion: required for account-scoped approvals")
         if set(config) != {"ApprovedAttachments"}:
             raise FixtureError("$: expected only ApprovedAttachments")
         approvals_path = "$.ApprovedAttachments"
@@ -83,6 +109,36 @@ def load_attachment_approvals(path: Path) -> frozenset[Attachment]:
         )
     except (FixtureError, OSError, UnicodeError) as error:
         raise FixtureError(f"approval configuration {path}: {error}") from error
+
+
+def _parse_scoped_approvals(config: JSONObject) -> ScopedAttachmentApprovals:
+    if set(config) != {"SchemaVersion", "ApprovedAttachments"}:
+        raise FixtureError("$: expected exactly SchemaVersion and ApprovedAttachments")
+    version = config["SchemaVersion"]
+    if type(version) is not int or version != SCOPED_APPROVALS_VERSION:
+        raise FixtureError("$.SchemaVersion: expected integer 1")
+
+    approvals_path = "$.ApprovedAttachments"
+    entries = expect_array(config["ApprovedAttachments"], approvals_path)
+    attachments: set[tuple[str, Attachment]] = set()
+    for index, raw in enumerate(entries):
+        path = f"{approvals_path}[{index}]"
+        entry = expect_object(raw, path)
+        account = _recipient_account(
+            entry.get("RecipientAccountId"), f"{path}.RecipientAccountId"
+        )
+        attachment = _parse_approval(
+            {key: value for key, value in entry.items() if key != "RecipientAccountId"},
+            path,
+        )
+        attachments.add((account, attachment))
+    return ScopedAttachmentApprovals(frozenset(attachments))
+
+
+def _recipient_account(raw: object, path: str) -> str:
+    account = expect_nonblank_string(raw, path)
+    validate_account_id(account, path)
+    return account
 
 
 def _parse_approval(raw: object, path: str) -> Attachment:
@@ -100,7 +156,9 @@ def _parse_approval(raw: object, path: str) -> Attachment:
     return _parse_attachment(entry, kind, "PrincipalName", "PolicyArn", path)
 
 
-def parse_iam_event(raw: object, path: str) -> IAMEvent:
+def parse_iam_event(
+    raw: object, path: str, *, require_recipient: bool = False
+) -> IAMEvent:
     event = expect_object(raw, path)
     event_id = expect_nonblank_string(event.get("eventID"), f"{path}.eventID")
     event_time = optional_string(event, "eventTime", path)
@@ -118,8 +176,21 @@ def parse_iam_event(raw: object, path: str) -> IAMEvent:
             event.get("requestParameters"), kind, outcome, f"{path}.requestParameters"
         )
 
+    recipient = None
+    if require_recipient and attachment is not None and outcome is Outcome.SUCCESS:
+        recipient = _recipient_account(
+            event.get("recipientAccountId"), f"{path}.recipientAccountId"
+        )
     return IAMEvent(
-        event_id, event_time, source, name, identity, outcome, error_code, attachment
+        event_id,
+        event_time,
+        source,
+        name,
+        identity,
+        outcome,
+        error_code,
+        attachment,
+        recipient,
     )
 
 

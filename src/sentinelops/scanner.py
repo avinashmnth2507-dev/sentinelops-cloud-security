@@ -8,7 +8,7 @@ from sentinelops.detectors.iam import IAMEventDetector, IAMPolicyDetector
 from sentinelops.detectors.network import NetworkDetector
 from sentinelops.detectors.s3 import S3Detector
 from sentinelops.findings import Detector, Finding
-from sentinelops.iam_events import Attachment
+from sentinelops.iam_events import AttachmentApprovals
 from sentinelops.inventory import Inventory
 
 
@@ -20,7 +20,7 @@ def detect_all[ResourceT, EvidenceT](
 
 
 def scan_inventory(
-    inventory: Inventory, approvals: frozenset[Attachment]
+    inventory: Inventory, approvals: AttachmentApprovals
 ) -> tuple[Finding[object], ...]:
     """Aggregate findings in section order, retaining distinct policy and event evidence."""
     findings = chain(

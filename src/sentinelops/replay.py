@@ -19,7 +19,13 @@ from sentinelops.event_routes import EC2_CHANGES, S3_CHANGES
 from sentinelops.events import Outcome
 from sentinelops.findings import Finding
 from sentinelops.fixtures import load_json_fixture
-from sentinelops.iam_events import ATTACHMENT_ACTIONS, Attachment, IAMEvent
+from sentinelops.iam_events import (
+    ATTACHMENT_ACTIONS,
+    SCOPED_APPROVALS_VERSION,
+    AttachmentApprovals,
+    IAMEvent,
+    ScopedAttachmentApprovals,
+)
 from sentinelops.normalized_events import EventKey, ReplayEvent, parse_event_batch
 
 _SNAPSHOT_ROUTES = {
@@ -84,7 +90,7 @@ class PersistentReplayReport:
 
 
 class EventRouter:
-    def __init__(self, approvals: frozenset[Attachment]) -> None:
+    def __init__(self, approvals: AttachmentApprovals) -> None:
         self.iam = IAMEventDetector(approvals)
         self.cloudtrail = CloudTrailDetector()
 
@@ -108,6 +114,7 @@ class EventRouter:
                         event.outcome,
                         event.error_code,
                         event.attachment,
+                        event.recipient_account_id,
                     )
                 )
             )
@@ -142,7 +149,7 @@ class EventRouter:
         return EventResult(record, status, evaluated, tuple(findings))
 
 
-def replay_events(path: Path, approvals: frozenset[Attachment]) -> ReplayReport:
+def replay_events(path: Path, approvals: AttachmentApprovals) -> ReplayReport:
     batch = parse_event_batch(load_json_fixture(path))
     router = EventRouter(approvals)
     events = tuple(router.route(event) for event in batch.events)
@@ -167,10 +174,26 @@ def replay_events(path: Path, approvals: frozenset[Attachment]) -> ReplayReport:
 
 
 def replay_persistent_events(
-    path: Path, approvals: frozenset[Attachment], ledger: EventLedger
+    path: Path, approvals: AttachmentApprovals, ledger: EventLedger
 ) -> PersistentReplayReport:
     batch = parse_event_batch(load_json_fixture(path))
-    approval_content = json.dumps(sorted(astuple(approval) for approval in approvals))
+    if isinstance(approvals, ScopedAttachmentApprovals):
+        approval_content = json.dumps(
+            {
+                "schema_version": SCOPED_APPROVALS_VERSION,
+                "scope": "recipient_account",
+                "attachments": sorted(
+                    (account, *astuple(attachment))
+                    for account, attachment in approvals.attachments
+                ),
+            },
+            sort_keys=True,
+        )
+    else:
+        # Preserve compatibility with existing ledgers under unchanged legacy semantics.
+        approval_content = json.dumps(
+            sorted(astuple(approval) for approval in approvals)
+        )
     context = EvaluationContext(
         _EVALUATION_SEMANTICS_VERSION,
         sha256(approval_content.encode("ascii")).hexdigest(),

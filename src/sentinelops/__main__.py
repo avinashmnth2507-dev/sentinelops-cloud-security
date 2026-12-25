@@ -17,7 +17,8 @@ from sentinelops.event_ledger import LedgerError
 from sentinelops.findings import Finding
 from sentinelops.fixtures import FixtureError
 from sentinelops.iam_events import (
-    Attachment,
+    AttachmentApprovals,
+    ScopedAttachmentApprovals,
     load_attachment_approvals,
     load_iam_events,
 )
@@ -94,7 +95,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 0
 
-    approvals: frozenset[Attachment] = frozenset()
+    approvals: AttachmentApprovals = frozenset()
     if args.resource_type in ("iam-event", "inventory"):
         if args.approvals is None:
             scan.error("--approvals is required for IAM event approval configuration")
@@ -146,12 +147,18 @@ def _run_replay(path: Path, approvals_path: Path, state_db: Path | None) -> int:
 
 
 def _collect_findings(
-    resource_type: str, path: Path, approvals: frozenset[Attachment]
+    resource_type: str, path: Path, approvals: AttachmentApprovals
 ) -> tuple[Finding[object], ...]:
+    scoped = isinstance(approvals, ScopedAttachmentApprovals)
     if resource_type == "inventory":
-        return scan_inventory(load_inventory(path), approvals)
+        return scan_inventory(load_inventory(path, require_recipient=scoped), approvals)
     if resource_type == "iam-event":
-        return tuple(detect_all(load_iam_events(path), IAMEventDetector(approvals)))
+        return tuple(
+            detect_all(
+                load_iam_events(path, require_recipient=scoped),
+                IAMEventDetector(approvals),
+            )
+        )
     if resource_type == "cloudtrail-event":
         return tuple(detect_all(load_cloudtrail_events(path), CloudTrailDetector()))
     if resource_type == "iam-policy":

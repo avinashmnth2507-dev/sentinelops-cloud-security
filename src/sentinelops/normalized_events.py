@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
+from math import isfinite
 
 from sentinelops.cloudtrail_events import parse_cloudtrail_event
 from sentinelops.event_routes import EC2_CHANGES, S3_CHANGES
@@ -104,6 +105,36 @@ class EventBatch:
     @property
     def events(self) -> tuple[ReplayEvent, ...]:
         return tuple(entry.record for entry in self.entries)
+
+
+def parse_eventbridge_event(raw: object) -> ReplayEvent:
+    """Validate one decoded JSON EventBridge delivery using replay's event schema."""
+    entry = expect_object(raw, "$")
+    try:
+        _validate_json_value(entry)
+    except RecursionError as error:
+        raise FixtureError("$: event nesting is too deep") from error
+    record, path, envelope = _unwrap(entry, "$")
+    if envelope is None:
+        raise FixtureError("$: expected a single EventBridge envelope")
+    event = _normalize(record, path)
+    _validate_envelope(envelope, event, "$")
+    return ReplayEvent(event, (envelope,))
+
+
+def _validate_json_value(value: object) -> None:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if not isinstance(key, str):
+                raise FixtureError("$: event object keys must be strings")
+            _validate_json_value(child)
+    elif isinstance(value, list):
+        for child in value:
+            _validate_json_value(child)
+    elif value is None or isinstance(value, (str, bool, int)):
+        return
+    elif not isinstance(value, float) or not isfinite(value):
+        raise FixtureError("$: event must contain only finite JSON values")
 
 
 def parse_event_batch(raw: object) -> EventBatch:

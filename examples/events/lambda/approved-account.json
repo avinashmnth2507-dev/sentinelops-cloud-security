@@ -1,0 +1,28 @@
+{
+  "version": "0",
+  "id": "00000000-0000-4000-8000-000000000101",
+  "source": "aws.iam",
+  "detail-type": "AWS API Call via CloudTrail",
+  "account": "111122223333",
+  "time": "2026-04-05T14:00:05Z",
+  "region": "us-east-1",
+  "resources": [],
+  "detail": {
+    "eventID": "00000000-0000-4000-8000-000000000201",
+    "eventTime": "2026-04-05T14:00:00Z",
+    "eventSource": "iam.amazonaws.com",
+    "eventName": "AttachRolePolicy",
+    "eventType": "AwsApiCall",
+    "awsRegion": "us-east-1",
+    "recipientAccountId": "111122223333",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "accountId": "444455556666",
+      "arn": "arn:aws:sts::444455556666:assumed-role/Operations/change-window"
+    },
+    "requestParameters": {
+      "roleName": "ArtifactReader",
+      "policyArn": "arn:aws:iam::aws:policy/ReadOnlyAccess"
+    }
+  }
+}
