@@ -1,0 +1,9 @@
+{
+  "ApprovedAttachments": [
+    {
+      "PrincipalType": "Role",
+      "PrincipalName": "ArtifactReader",
+      "PolicyArn": "arn:aws:iam::111122223333:policy/artifacts/*"
+    }
+  ]
+}

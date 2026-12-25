@@ -1,0 +1,27 @@
+[
+  {
+    "PolicyId": "ArtifactReadOnly",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": {
+        "Sid": "ReadReleaseArtifacts",
+        "Effect": "Allow",
+        "Action": ["s3:GetObject", "s3:GetObjectVersion"],
+        "Resource": "arn:aws:s3:::sentinelops-example-artifacts/releases/*"
+      }
+    }
+  },
+  {
+    "PolicyId": "OrganizationGuardrail",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": {
+        "Sid": "DenyOutsideApprovedRegion",
+        "Effect": "Deny",
+        "Action": "*",
+        "Resource": "*",
+        "Condition": {"StringNotEquals": {"aws:RequestedRegion": "ap-south-1"}}
+      }
+    }
+  }
+]

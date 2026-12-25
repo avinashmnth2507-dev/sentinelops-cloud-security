@@ -2,14 +2,14 @@
 
 ## Implemented local scanner
 
-Both resource types share the UTF-8 JSON loader, the typed
+All scan modes share the UTF-8 JSON loader, the typed
 `Detector[Resource, Evidence]` contract, and immutable `Finding` and
 `Severity` models. The CLI loads and validates the entire fixture before
 evaluation. It writes a JSON array to stdout with exit code 0 for no findings
 or 1 for findings. Invalid or unavailable fixture data, unreadable input, and
 usage errors produce diagnostics on stderr and exit code 2 with empty stdout.
 Fixture validation rejects duplicate JSON keys. The scanner runs offline and
-performs detection only. IAM and CloudTrail policies are outside its scope.
+performs detection only.
 
 ### EC2 security groups
 
@@ -99,6 +99,95 @@ outside detector scope. S3-003 enforces the SentinelOps data-protection policy.
 uv run --offline --locked sentinelops scan --resource-type s3 --input examples/s3-buckets/noncompliant.json
 ```
 
+### IAM policy snapshots and activity events
+
+Both IAM modes accept a single object or an array of objects. An empty array
+represents an empty inventory or event batch. The CLI validates the entire
+input and any required approval configuration before evaluating records.
+Repeated IDs collapse when the normalized records agree. Differences in
+retained fields for the same ID fail validation. Event error messages contribute
+to the outcome and are discarded. Incomplete targets on failed requests are
+discarded after validation. Record order is independent
+of input order. Findings use the snapshot ID or event ID as `resource_id`
+and are ordered by that ID, then by policy ID.
+
+#### Static policy snapshots
+
+| Field | Accepted values |
+| --- | --- |
+| `PolicyId` | Required nonblank identifier for the supplied snapshot. |
+| `PolicyDocument` | Required JSON object with `Statement` and optional `Version` and `Id`. When supplied, `Version` must be `2008-10-17` or `2012-10-17`. `Id` is a nonblank string. |
+| `PolicyDocument.Statement` | One statement object or a nonempty array of statement objects. |
+| Statement `Effect`, `Sid` | `Effect` must be `Allow` or `Deny`. Optional `Sid` is a nonblank string. |
+| Statement action and resource | Exactly one of `Action` or `NotAction` and exactly one of `Resource` or `NotResource`. Each is a nonblank string or a nonempty array of such strings. Surrounding whitespace is invalid. |
+| Statement `Condition` | Optional nonempty object mapping operators to nonempty objects. Condition keys map to strings, booleans, finite numbers, or nonempty arrays of those values. |
+| Statement principal | Optional `Principal` or `NotPrincipal`. Use `"*"` or a nonempty object with `AWS`, `Federated`, `Service`, or `CanonicalUser` keys and string or string-array values. |
+
+Unknown document and statement fields fail validation. The loader validates
+structure and normalizes action and resource lists as sets. Statement order
+is retained because it determines evidence positions. Additional snapshot
+metadata is ignored.
+
+`IAMPolicyDetector` reports one HIGH IAM-001 finding per matching document,
+with one evidence entry per matching statement. Each entry gives the
+zero-based statement index, optional SID, and the two literal wildcard
+values. A service-scoped wildcard such as `s3:*` does not match. The scan
+checks each statement in isolation. It does not determine effective
+administrative access or evaluate explicit denies, permission boundaries,
+service control policies, conditional permissions, `NotAction`, `NotResource`,
+principals, or other IAM policy evaluation mechanisms. It does not validate
+whether AWS recognizes each action, resource, or condition operator.
+
+```sh
+uv run --offline --locked sentinelops scan --resource-type iam-policy --input examples/iam-policies/noncompliant.json
+```
+
+#### Activity events
+
+| Field | Accepted values |
+| --- | --- |
+| `eventID`, `eventSource`, `eventName` | Required nonblank strings. |
+| `eventTime` | Optional nonblank string used when checking repeated event IDs. |
+| `userIdentity` | Required object. Optional `type`, `accountId`, `arn`, and `principalId` are nonblank strings when supplied. `accountId` must have 12 digits. |
+| `errorCode`, `errorMessage` | Optional nonblank strings. Either field marks a failed event. Completed API fixtures without either field represent success. |
+| `responseElements.ConsoleLogin` | For `signin.amazonaws.com` `ConsoleLogin`, the explicit result is `Success` or `Failure`. An absent result and absent error fields yield `unknown`. An explicit success alongside an error field is invalid. |
+| `requestParameters` | Successful supported attachments require an object with `roleName`, `userName`, or `groupName` as appropriate, plus `policyArn`. A failed attachment may omit parameters or use `null` or a partial object. Any supplied target fields in that object are validated. |
+
+IAM-002 requires the literal identity type `Root` and a valid account ID. If
+the root ARN is supplied, it must agree with that account ID. A username,
+ARN alone, or role session context cannot establish root identity. The finding
+includes the event ID, source, name, identity type, account ID, and outcome.
+Actor ARN, principal ID, source IP, error messages, and raw request payloads
+are omitted from the evidence.
+
+IAM-003 checks successful `AttachRolePolicy`, `AttachUserPolicy`, and
+`AttachGroupPolicy` events from `iam.amazonaws.com`. Evidence contains the
+event ID and name, attachment target type and name, managed policy ARN,
+and outcome. A failed root attachment can still produce IAM-002.
+Other operations and unrelated event metadata are outside these checks.
+
+```sh
+uv run --offline --locked sentinelops scan --resource-type iam-event --input examples/events/iam/noncompliant.json --approvals examples/events/iam/approvals.json
+```
+
+#### Attachment approval configuration
+
+Every `iam-event` scan requires an explicit `--approvals` path. Use a trusted
+file maintained independently of event producers. Its sole top-level field
+is `ApprovedAttachments`. Each entry has exactly `PrincipalType` (`Role`,
+`User`, or `Group`), `PrincipalName` (an IAM name without a path), and
+`PolicyArn` (a concrete IAM managed policy ARN). The detector matches the
+three values as one case-sensitive tuple. Duplicate tuples collapse and an
+empty array approves nothing. Missing, unreadable, or malformed configuration
+fails the scan. Event-supplied approval fields have no effect.
+
+The tuple describes an approved attachment combination. It carries no account
+scope beyond what is in the policy ARN, approval time window, or caller
+constraint. Use a separately scoped configuration for event streams with
+different account-level approvals. The detector checks the recorded change
+against the supplied allowlist. It has no live AWS lookup or historical
+approval state.
+
 ## Planned event intake and evaluation
 
 1. AWS Config configuration item changes arrive through Amazon EventBridge.
@@ -128,6 +217,6 @@ omit secrets and sensitive payload fields.
 
 Run `make setup` to set up the Python 3.12 uv environment. Scan the synthetic
 examples with `uv run --offline --locked sentinelops scan --input PATH`,
-using a file from `examples/security-groups`, or use the S3 command above.
+using a file from `examples/security-groups`, or use the S3 and IAM commands above.
 Run `make test` for smoke, policy, validation, and CLI tests with coverage.
 Run `make lint` and `make format-check` to check source files with Ruff.

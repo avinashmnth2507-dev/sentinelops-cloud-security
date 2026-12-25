@@ -1,6 +1,7 @@
 """Read and validate shared JSON fixture primitives."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Never
 
@@ -62,3 +63,23 @@ def expect_nonblank_string(value: object, path: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise FixtureError(f"{path}: expected a non-empty string")
     return value
+
+
+def parse_unique_records[RecordT](
+    raw: object,
+    parse: Callable[[object, str], RecordT],
+    identify: Callable[[RecordT], str],
+    record_kind: str,
+) -> tuple[RecordT, ...]:
+    """Validate an object or array and return unique records in identifier order."""
+    if not isinstance(raw, list):
+        return (parse(raw, "$"),)
+
+    records: dict[str, RecordT] = {}
+    for index, entry in enumerate(raw):
+        path = f"$[{index}]"
+        record = parse(entry, path)
+        identifier = identify(record)
+        if records.setdefault(identifier, record) != record:
+            raise FixtureError(f"{path}: conflicting {record_kind} for {identifier!r}")
+    return tuple(records[identifier] for identifier in sorted(records))

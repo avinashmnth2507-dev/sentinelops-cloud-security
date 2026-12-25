@@ -1,6 +1,7 @@
 # SentinelOps
 
-SentinelOps scans local AWS EC2 security group and S3 bucket JSON fixtures.
+SentinelOps scans local AWS EC2 security group, S3 bucket, IAM policy, and
+CloudTrail-style activity event JSON fixtures.
 The scanner runs with Python 3.12 and standard-library dependencies.
 It performs detection only and requires no AWS account, credentials, or
 container runtime.
@@ -8,7 +9,7 @@ container runtime.
 ## Implemented
 
 - Installable Python 3.12 package and CLI with help and version commands.
-- Deterministic JSON findings for four EC2 ingress and three S3 storage policies.
+- Deterministic JSON findings for four EC2 ingress, three S3 storage, and three IAM policies.
 - Synthetic fixtures, pytest policy and CLI tests, and Ruff checks.
 
 ## Scan a fixture
@@ -23,7 +24,7 @@ uv run --offline --locked sentinelops scan --resource-type s3 --input examples/s
 uv run --offline --locked sentinelops scan --resource-type s3 --input examples/s3-buckets/malformed.json
 ```
 
-The default resource type is `security-group`. Both compliant fixtures print
+The default resource type is `security-group`. Compliant fixtures print
 `[]`. Successful scans write a JSON array to stdout. Each finding contains
 `policy_id`, `severity`, `resource_id`,
 `description`, `evidence`, and `recommended_action`.
@@ -102,6 +103,42 @@ on controls beyond this scan, including account-level Block Public Access,
 ACLs, and other access controls. The detector uses the supplied classification
 without evaluating IAM policy documents. S3-003 is a project-specific
 data-protection check. The S3 fixtures model general-purpose buckets.
+
+## IAM policies
+
+| Policy | Severity | Condition |
+| --- | --- | --- |
+| IAM-001 | HIGH | A supplied policy document has an unconditional `Allow` statement with literal `"*"` in both `Action` and `Resource`. |
+| IAM-002 | HIGH | A synthetic activity event explicitly identifies the account root. Findings include the outcome. |
+| IAM-003 | HIGH | A successful IAM `AttachRolePolicy`, `AttachUserPolicy`, or `AttachGroupPolicy` event has no exact match in the trusted local allowlist. |
+
+Use `iam-policy` for static document inspection and `iam-event` for activity
+inspection. The static example produces IAM-001 findings for
+`EmergencyAccess` and `LegacyDeployment`. The activity example produces two
+IAM-002 findings for successful and failed root activity and one IAM-003
+finding for a successful attachment to `ReleaseOperators`.
+
+```sh
+uv run --offline --locked sentinelops scan --resource-type iam-policy --input examples/iam-policies/noncompliant.json
+uv run --offline --locked sentinelops scan --resource-type iam-event --input examples/events/iam/noncompliant.json --approvals examples/events/iam/approvals.json
+```
+
+A policy fixture is one object or an array of objects with a `PolicyId` and
+a parsed `PolicyDocument`. An activity fixture is one event or an array of
+events with `eventID`, `eventSource`, `eventName`, and `userIdentity`.
+Event scans require a separate `--approvals` file with an
+`ApprovedAttachments` array. Entries contain `PrincipalType`,
+`PrincipalName`, and `PolicyArn`. An explicit empty array approves nothing.
+Invalid fixtures and missing or invalid approvals exit with code `2`.
+See the [architecture overview](docs/architecture/overview.md#iam-policy-snapshots-and-activity-events)
+for the accepted schemas and outcome rules.
+
+IAM-001 identifies a statement pattern. Effective permissions require
+additional evaluation of explicit denies, permission boundaries, service
+control policies, conditions, `NotAction`, `NotResource`, and other IAM
+evaluation mechanisms outside this scanner's scope. The event checks use
+supplied synthetic activity and approvals. CloudTrail logging configuration
+and event ingestion remain outside the scanner's scope.
 
 ## Local development
 

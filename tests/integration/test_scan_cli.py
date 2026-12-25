@@ -295,3 +295,137 @@ def test_scan_rejects_unknown_or_mismatched_resource_type(
     assert result.returncode == 2
     assert result.stdout == ""
     assert message in result.stderr
+
+
+IAM_POLICIES = FIXTURES.parent / "iam-policies"
+IAM_EVENTS = FIXTURES.parent / "events" / "iam"
+IAM_APPROVALS = ("--approvals", str(IAM_EVENTS / "approvals.json"))
+
+
+@pytest.mark.parametrize(
+    ("resource_type", "path", "flags", "expected"),
+    [
+        ("iam-policy", IAM_POLICIES / "compliant.json", (), []),
+        (
+            "iam-policy",
+            IAM_POLICIES / "noncompliant.json",
+            (),
+            [
+                ("EmergencyAccess", "IAM-001", "HIGH", [(0, None)]),
+                ("LegacyDeployment", "IAM-001", "HIGH", [(1, "LegacyWildcard")]),
+            ],
+        ),
+        ("iam-event", IAM_EVENTS / "compliant.json", IAM_APPROVALS, []),
+        (
+            "iam-event",
+            IAM_EVENTS / "noncompliant.json",
+            IAM_APPROVALS,
+            [
+                (
+                    "22222222-2222-4222-8222-222222222221",
+                    "IAM-002",
+                    "HIGH",
+                    ["success"],
+                ),
+                ("22222222-2222-4222-8222-222222222222", "IAM-002", "HIGH", ["failed"]),
+                (
+                    "22222222-2222-4222-8222-222222222223",
+                    "IAM-003",
+                    "HIGH",
+                    ["success"],
+                ),
+            ],
+        ),
+    ],
+)
+def test_scan_iam_examples(
+    resource_type: str, path: Path, flags: tuple[str, ...], expected: list[tuple]
+) -> None:
+    result = run_cli(
+        "scan", "--resource-type", resource_type, "--input", str(path), *flags
+    )
+    assert result.returncode == int(bool(expected))
+    assert result.stderr == ""
+    findings = json.loads(result.stdout)
+    assert [
+        (
+            item["resource_id"],
+            item["policy_id"],
+            item["severity"],
+            [
+                (entry["statement_index"], entry["sid"])
+                if resource_type == "iam-policy"
+                else entry["outcome"]
+                for entry in item["evidence"]
+            ],
+        )
+        for item in findings
+    ] == expected
+
+
+@pytest.mark.parametrize(
+    ("resource_type", "path", "flags", "message"),
+    [
+        (
+            "iam-policy",
+            IAM_POLICIES / "malformed.json",
+            (),
+            "$[1].PolicyDocument.Statement.Action[1]",
+        ),
+        (
+            "iam-event",
+            IAM_EVENTS / "malformed.json",
+            IAM_APPROVALS,
+            "$[1].requestParameters.policyArn",
+        ),
+        ("iam-event", IAM_EVENTS / "noncompliant.json", (), "--approvals is required"),
+        (
+            "iam-event",
+            IAM_EVENTS / "noncompliant.json",
+            ("--approvals", str(IAM_EVENTS / "malformed-approvals.json")),
+            "$.ApprovedAttachments[0].PolicyArn",
+        ),
+        (
+            "iam-event",
+            IAM_EVENTS / "noncompliant.json",
+            ("--approvals", str(IAM_EVENTS / "missing-approvals.json")),
+            "approval configuration",
+        ),
+        (
+            "iam-policy",
+            IAM_POLICIES / "noncompliant.json",
+            IAM_APPROVALS,
+            "only valid with",
+        ),
+    ],
+)
+def test_scan_iam_errors(
+    resource_type: str, path: Path, flags: tuple[str, ...], message: str
+) -> None:
+    result = run_cli(
+        "scan", "--resource-type", resource_type, "--input", str(path), *flags
+    )
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert message in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("resource_type", "path", "flags"),
+    [
+        ("iam-policy", IAM_POLICIES / "noncompliant.json", ()),
+        ("iam-event", IAM_EVENTS / "noncompliant.json", IAM_APPROVALS),
+    ],
+)
+def test_scan_iam_deterministic_for_reordered_and_repeated_records(
+    resource_type: str, path: Path, flags: tuple[str, ...], tmp_path: Path
+) -> None:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    reordered = tmp_path / "reordered.json"
+    reordered.write_text(json.dumps([*reversed(payload), payload[0]]), encoding="utf-8")
+    args = ("scan", "--resource-type", resource_type, *flags, "--input")
+    first = run_cli(*args, str(path))
+    second = run_cli(*args, str(reordered))
+    assert first.returncode == second.returncode == 1
+    assert first.stdout == second.stdout

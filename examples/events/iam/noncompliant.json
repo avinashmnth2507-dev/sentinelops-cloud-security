@@ -1,0 +1,39 @@
+[
+  {
+    "eventID": "22222222-2222-4222-8222-222222222223",
+    "eventTime": "2026-04-03T11:10:00Z",
+    "eventSource": "iam.amazonaws.com",
+    "eventName": "AttachGroupPolicy",
+    "userIdentity": {"type": "IAMUser", "accountId": "111122223333"},
+    "requestParameters": {
+      "groupName": "ReleaseOperators",
+      "policyArn": "arn:aws:iam::aws:policy/PowerUserAccess"
+    },
+    "responseElements": null
+  },
+  {
+    "eventID": "22222222-2222-4222-8222-222222222221",
+    "eventTime": "2026-04-03T11:00:00Z",
+    "eventSource": "s3.amazonaws.com",
+    "eventName": "ListBuckets",
+    "userIdentity": {
+      "type": "Root",
+      "accountId": "111122223333",
+      "arn": "arn:aws:iam::111122223333:root",
+      "principalId": "111122223333"
+    }
+  },
+  {
+    "eventID": "22222222-2222-4222-8222-222222222222",
+    "eventTime": "2026-04-03T11:02:00Z",
+    "eventSource": "iam.amazonaws.com",
+    "eventName": "AttachRolePolicy",
+    "userIdentity": {"type": "Root", "accountId": "111122223333"},
+    "requestParameters": {
+      "roleName": "LegacyDeployment",
+      "policyArn": "arn:aws:iam::aws:policy/AdministratorAccess"
+    },
+    "errorCode": "AccessDenied",
+    "errorMessage": "The policy attachment request was denied."
+  }
+]

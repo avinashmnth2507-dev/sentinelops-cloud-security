@@ -1,0 +1,16 @@
+[
+  {
+    "PolicyId": "EmergencyAccess",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": {"Effect": "Allow", "Action": "*", "Resource": "*"}
+    }
+  },
+  {
+    "PolicyId": "BrokenDeployment",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": {"Effect": "Allow", "Action": ["s3:GetObject", false], "Resource": "*"}
+    }
+  }
+]

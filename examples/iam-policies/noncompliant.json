@@ -1,0 +1,35 @@
+[
+  {
+    "PolicyId": "LegacyDeployment",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ListArtifacts",
+          "Effect": "Allow",
+          "Action": "s3:ListBucket",
+          "Resource": "arn:aws:s3:::sentinelops-example-artifacts"
+        },
+        {
+          "Sid": "LegacyWildcard",
+          "Effect": "Allow",
+          "Action": ["s3:GetObject", "*"],
+          "Resource": ["*"]
+        },
+        {
+          "Sid": "DenyIamChanges",
+          "Effect": "Deny",
+          "Action": "iam:*",
+          "Resource": "*"
+        }
+      ]
+    }
+  },
+  {
+    "PolicyId": "EmergencyAccess",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": {"Effect": "Allow", "Action": "*", "Resource": "*"}
+    }
+  }
+]
