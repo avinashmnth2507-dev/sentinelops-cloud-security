@@ -67,3 +67,6 @@ temp/
 *-journal
 *-wal
 *-shm
+
+# Private validation evidence
+/.private-evidence/

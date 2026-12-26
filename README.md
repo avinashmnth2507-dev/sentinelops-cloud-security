@@ -8,16 +8,25 @@ The scanner runs with Python 3.12 and standard-library dependencies.
 It performs detection only and requires no AWS account, credentials, or
 container runtime.
 
-## Implemented
+## Implemented and tested locally
 
-- Installable Python 3.12 package and CLI with help and version commands.
-- Deterministic JSON findings for twelve policies covering EC2 ingress, S3 storage, IAM,
-  and CloudTrail logging.
-- A unified inventory scan and an optional terminal table with severity counts.
-- Offline event replay with per-event findings, snapshot requirements, and optional persistent deduplication.
-- Account-scoped IAM approvals for scan, replay, and a locally tested Lambda-compatible handler.
-- Optional mocked EC2 and S3 resource discovery for the local handler.
-- Synthetic fixtures, pytest policy and CLI tests, and Ruff checks.
+- All twelve local detection policies for EC2 ingress, S3 storage, IAM, and
+  CloudTrail logging.
+- A Python 3.12 CLI for unified inventory scans with JSON findings and an
+  optional terminal table.
+- Offline event replay with per-event findings and snapshot requirements.
+  Replay deduplicates events within each batch and can use a local SQLite
+  ledger to deduplicate across runs.
+- Scan and replay accept legacy and account-scoped IAM approval files.
+- The Lambda-compatible handler requires account-scoped approvals. The
+  handler and its mocked EC2 and S3 resource discovery have only been tested
+  locally with synthetic events and snapshots.
+
+## Planned
+
+- Live AWS deployment and resource discovery against AWS APIs.
+- Durable cloud event processing.
+- Notifications and controlled remediation.
 
 ## Scan a fixture
 
@@ -128,8 +137,7 @@ the approved account. The remaining fixtures exercise multiple findings
 and pending snapshot work.
 
 Set `SENTINELOPS_APPROVALS_FILE` to a trusted account-scoped approval file.
-The handler and its optional resource discovery run locally. AWS deployment,
-event provenance checks, and durable processing remain future work.
+Event provenance checks are planned for live deployment.
 [Approval schema](docs/approval-schema.md) · [Local handler reference](docs/cli.md#local-lambda-invocation)
 
 ### Run the mocked resource discovery examples
@@ -294,6 +302,11 @@ operation does not establish the account's current logging status, whether
 other trails are operating, or whether an administrator authorized the change.
 
 ## Local development
+
+Keep raw screenshots and validation evidence in the Git-ignored
+`.private-evidence/` directory. Before adding a public screenshot, review the
+image and its file metadata, and sanitize personal information, credentials,
+account identifiers, and machine details.
 
 Install Python 3.12 and uv, then run the following from the repository root.
 The first sync may need package index access to download dependencies. uv keeps
