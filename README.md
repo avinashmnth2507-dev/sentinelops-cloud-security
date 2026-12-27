@@ -25,6 +25,46 @@ container runtime.
   handler and its mocked EC2 and S3 resource discovery have only been tested
   locally with synthetic events and snapshots.
 
+## Engineering Evidence
+
+These screenshots capture local runs against synthetic AWS inventory, events,
+and resource snapshots. The Lambda-compatible handler, mocked EC2 and S3
+discovery, SQLite ledger, and mock outbox delivery were tested locally.
+
+### Security detection
+
+The unified scan reported 15 findings across 12 policies in four security
+domains. Exit code `1` indicates that the scan found policy violations.
+
+![Local synthetic inventory scan showing 15 findings across 12 policies](docs/screenshots/detection/unified-synthetic-inventory-report.png)
+
+### Event processing and deduplication
+
+The same synthetic batch was replayed twice against a local SQLite ledger.
+The second run recognized all 11 previously processed events, emitted zero new
+findings, and continued to report two pending snapshots.
+
+![Two local replay runs showing 11 previously processed events and zero new findings on the second run](docs/screenshots/event-processing/sqlite-replay-deduplication.png)
+
+### Durable processing and recovery
+
+The durable replay recorded nine findings on the first run and zero new
+findings on duplicate replay. In the mock outbox run, a scheduled retry reused
+its delivery ID and finding payload. All nine deliveries were acknowledged.
+
+![Mock outbox retry showing the same delivery ID across attempts and nine acknowledged deliveries](docs/screenshots/reliability/outbox-retry-and-acknowledgement.png)
+
+The lease-expiry regression capture records eight passing tests under
+controlled SQLite writer contention and the expected failure of the pre-lock
+variant. The validation capture records 642 passing tests, 100% statement
+coverage, and 99.79% branch coverage.
+[Lease-expiry regression](docs/screenshots/reliability/outbox-lease-expiry-under-contention.png) ·
+[Local validation](docs/screenshots/validation/durable-processing-quality-checks.png)
+
+See the full [screenshot index](docs/screenshots/README.md) for service-specific
+findings, the Lambda-compatible handler, mocked discovery validation, and
+durable replay.
+
 ## Planned
 
 - Live AWS deployment and resource discovery against AWS APIs.
