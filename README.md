@@ -30,6 +30,7 @@ container runtime.
 These screenshots capture local runs against synthetic AWS inventory, events,
 and resource snapshots. The Lambda-compatible handler, mocked EC2 and S3
 discovery, SQLite ledger, and mock outbox delivery were tested locally.
+Live AWS deployment remains planned.
 
 ### Security detection
 
@@ -61,9 +62,9 @@ coverage, and 99.79% branch coverage.
 [Lease-expiry regression](docs/screenshots/reliability/outbox-lease-expiry-under-contention.png) ·
 [Local validation](docs/screenshots/validation/durable-processing-quality-checks.png)
 
-See the full [screenshot index](docs/screenshots/README.md) for service-specific
-findings, the Lambda-compatible handler, mocked discovery validation, and
-durable replay.
+The [chronological screenshot index](docs/screenshots/README.md) contains 27
+captures covering the project foundation, individual detectors, offline replay,
+mocked discovery, early GitHub publication, and durable processing.
 
 ## Planned
 
