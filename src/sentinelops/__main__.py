@@ -24,10 +24,17 @@ from sentinelops.iam_events import (
 )
 from sentinelops.iam_policies import load_iam_policies
 from sentinelops.inventory import load_inventory
+from sentinelops.outbox import (
+    MAX_DELIVERY_BATCH,
+    DeliveryAttempt,
+    DeliveryDisposition,
+    drain_outbox,
+)
 from sentinelops.replay import (
     PersistentReplayReport,
     ReplayEvaluationError,
     ReplayReport,
+    replay_durable_events,
     replay_events,
     replay_persistent_events,
 )
@@ -36,6 +43,7 @@ from sentinelops.s3_buckets import load_s3_buckets
 from sentinelops.scanner import detect_all, scan_inventory
 from sentinelops.security_groups import load_security_groups
 from sentinelops.sqlite_ledger import SQLiteEventLedger
+from sentinelops.sqlite_outbox import SQLiteDurableStore
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -85,12 +93,41 @@ def main(argv: Sequence[str] | None = None) -> int:
     replay.add_argument(
         "--approvals", required=True, type=Path, help="Trusted local JSON allowlist."
     )
-    replay.add_argument(
+    storage = replay.add_mutually_exclusive_group()
+    storage.add_argument(
         "--state-db", type=Path, help="Optional local SQLite event ledger path."
+    )
+    storage.add_argument(
+        "--durable-db", type=Path, help="Local SQLite event, finding, and outbox path."
+    )
+    outbox = subcommands.add_parser(
+        "outbox", help="Inspect or deliver local outbox records."
+    )
+    actions = outbox.add_subparsers(dest="action", required=True)
+    status = actions.add_parser("status", help="Count records by delivery state.")
+    status.add_argument("--db", type=Path, required=True)
+    drain = actions.add_parser(
+        "drain", help="Send a bounded batch to the offline mock."
+    )
+    drain.add_argument("--db", type=Path, required=True)
+    drain.add_argument(
+        "--limit", type=int, default=10, help=f"Send limit (1–{MAX_DELIVERY_BATCH})."
+    )
+    drain.add_argument(
+        "--mock",
+        type=DeliveryDisposition,
+        choices=list(DeliveryDisposition),
+        required=True,
+        help="Explicit acknowledgement to simulate after writing a mock delivery to stdout.",
     )
     args = parser.parse_args(argv)
     if args.command == "replay":
-        return _run_replay(args.input, args.approvals, args.state_db)
+        return _run_replay(args.input, args.approvals, args.state_db, args.durable_db)
+    if args.command == "outbox":
+        store = SQLiteDurableStore(args.db)
+        if args.action == "status":
+            return _outbox_status(store)
+        return _outbox_drain(store, args.limit, args.mock)
     if args.command != "scan":
         parser.print_help()
         return 0
@@ -121,18 +158,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 1 if findings else 0
 
 
-def _run_replay(path: Path, approvals_path: Path, state_db: Path | None) -> int:
+def _run_replay(
+    path: Path, approvals_path: Path, state_db: Path | None, durable_db: Path | None
+) -> int:
     report: ReplayReport | PersistentReplayReport
     try:
         approvals = load_attachment_approvals(approvals_path)
-        if state_db is None:
-            report = replay_events(path, approvals)
-            findings = report.statistics.findings
-        else:
+        if durable_db is not None:
+            report = replay_durable_events(
+                path, approvals, SQLiteDurableStore(durable_db)
+            )
+            findings = report.statistics.newly_emitted_findings
+        elif state_db is not None:
             report = replay_persistent_events(
                 path, approvals, SQLiteEventLedger(state_db)
             )
             findings = report.statistics.newly_emitted_findings
+        else:
+            report = replay_events(path, approvals)
+            findings = report.statistics.findings
     except (
         FixtureError,
         OSError,
@@ -144,6 +188,44 @@ def _run_replay(path: Path, approvals_path: Path, state_db: Path | None) -> int:
         return 2
     print(json.dumps(asdict(report), indent=2))
     return 1 if findings else 0
+
+
+def _outbox_status(store: SQLiteDurableStore) -> int:
+    try:
+        counts = store.delivery_counts()
+    except LedgerError as error:
+        print(f"sentinelops outbox: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps(counts))
+    return 0
+
+
+class _MockDestination:
+    def __init__(self, disposition: DeliveryDisposition) -> None:
+        self.disposition = disposition
+
+    def deliver(self, delivery: DeliveryAttempt) -> DeliveryDisposition:
+        print(json.dumps({"mock_delivery": asdict(delivery)}), flush=True)
+        return self.disposition
+
+
+def _outbox_drain(
+    store: SQLiteDurableStore, limit: int, disposition: DeliveryDisposition
+) -> int:
+    try:
+        report = drain_outbox(store, _MockDestination(disposition), limit=limit)
+    except (LedgerError, ValueError) as error:
+        print(f"sentinelops outbox: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps({"delivery_report": asdict(report)}))
+    return int(
+        bool(
+            report.retry_scheduled
+            or report.failed
+            or report.lease_lost
+            or report.expired_exhausted
+        )
+    )
 
 
 def _collect_findings(

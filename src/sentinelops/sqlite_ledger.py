@@ -25,55 +25,74 @@ class SQLiteEventLedger:
 
     @contextmanager
     def transaction(self, context: EvaluationContext) -> Iterator[LedgerTransaction]:
-        path = self.path.absolute()
-        try:
-            with (
-                closing(
-                    sqlite3.connect(
-                        path,
-                        timeout=_LOCK_TIMEOUT_SECONDS,
-                        autocommit=sqlite3.LEGACY_TRANSACTION_CONTROL,
-                    )
-                ) as db,
-                db,
-            ):
-                # Serialize writers before any lookup, including schema initialization.
-                db.execute("BEGIN IMMEDIATE")
-                _bind_context(db, path, context)
-                yield _SQLiteTransaction(db)
-        except (sqlite3.Error, OSError) as error:
-            raise LedgerError(f"state database {self.path}: {error}") from error
+        with _write_transaction(self.path) as db:
+            if _check_version(db, self.path, _SCHEMA_VERSION, allow_new=True):
+                _check_context(db, context)
+            else:
+                _initialize(db, context, _SCHEMA_VERSION)
+            yield _SQLiteTransaction(db)
 
 
-def _bind_context(
-    db: sqlite3.Connection, path: Path, context: EvaluationContext
-) -> None:
+@contextmanager
+def _write_transaction(
+    path: Path, *, existing: bool = False
+) -> Iterator[sqlite3.Connection]:
+    target = path.absolute()
+    try:
+        with (
+            closing(
+                sqlite3.connect(
+                    f"{target.as_uri()}?mode=rw" if existing else target,
+                    timeout=_LOCK_TIMEOUT_SECONDS,
+                    autocommit=sqlite3.LEGACY_TRANSACTION_CONTROL,
+                    uri=existing,
+                )
+            ) as db,
+            db,
+        ):
+            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("PRAGMA synchronous = FULL")
+            # Serialize writers before any lookup, including schema initialization.
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+    except (sqlite3.Error, OSError) as error:
+        raise LedgerError(f"state database {path}: {error}") from error
+
+
+def _check_version(
+    db: sqlite3.Connection, path: Path, expected: int, *, allow_new: bool = False
+) -> bool:
     application_id = db.execute("PRAGMA application_id").fetchone()[0]
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    expected_context = (context.semantics_version, context.approvals_fingerprint)
-    if application_id == 0 and version == 0:
-        if path.stat().st_size != 0:
-            raise LedgerError("state database is not a SentinelOps event ledger")
-        _initialize(db, expected_context)
-        return
+    if allow_new and application_id == 0 and version == 0 and path.stat().st_size == 0:
+        return False
     if application_id != _APPLICATION_ID:
         raise LedgerError("state database is not a SentinelOps event ledger")
-    if version != _SCHEMA_VERSION:
-        raise LedgerError(f"unsupported state database schema version {version}")
+    if version != expected:
+        raise LedgerError(
+            f"unsupported state database schema version {version} "
+            f"(expected {expected}); use a separate state database"
+        )
+    return True
+
+
+def _check_context(db: sqlite3.Connection, context: EvaluationContext) -> None:
     actual = db.execute(
         "SELECT semantics_version, approvals_fingerprint FROM evaluation_context "
         "WHERE id = 1"
     ).fetchone()
-    if actual != expected_context:
+    if actual != (context.semantics_version, context.approvals_fingerprint):
         raise LedgerError(
             "incompatible state database evaluation context "
             "(replay semantics or trusted approvals differ); use a separate state database"
         )
 
 
-def _initialize(db: sqlite3.Connection, context: tuple[int, str]) -> None:
+def _initialize(
+    db: sqlite3.Connection, context: EvaluationContext, version: int
+) -> None:
     db.execute(f"PRAGMA application_id = {_APPLICATION_ID}")
-    db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+    db.execute(f"PRAGMA user_version = {version}")
     db.execute("""
         CREATE TABLE evaluation_context (
             id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -81,7 +100,10 @@ def _initialize(db: sqlite3.Connection, context: tuple[int, str]) -> None:
             approvals_fingerprint TEXT NOT NULL CHECK (length(approvals_fingerprint) = 64)
         )
     """)
-    db.execute("INSERT INTO evaluation_context VALUES (1, ?, ?)", context)
+    db.execute(
+        "INSERT INTO evaluation_context VALUES (1, ?, ?)",
+        (context.semantics_version, context.approvals_fingerprint),
+    )
     db.execute("""
         CREATE TABLE processed_events (
             recipient_account TEXT NOT NULL,

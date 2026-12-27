@@ -331,6 +331,36 @@ Each report counts pending work only for its submitted batch. See the
 [ledger decision record](../adr/0002-local-event-ledger.md) for versioning,
 limits, and the post-commit delivery gap.
 
+### Durable event processing and outbox
+
+Durable replay uses the same batch validation, account-scoped approval
+matching, event keys, fingerprint checks, and routing. A separate
+version 2 SQLite database implements the `DurableEventStore`,
+`FindingsStore`, and `DeliveryStore` contracts. Each replay transaction
+commits the event status, immutable finding JSON, and one outbox row per
+finding. Failed transactions roll back all three. If the CLI stops after
+commit, the report can be lost while the findings remain available to the
+outbox. Duplicate replay preserves status, including `snapshot_required`,
+without adding findings or outbox rows.
+
+The worker commits one lease before invoking a destination and settles
+the result in another transaction. The delivery ID stays stable across
+attempts. The worker samples time under the SQLite write lock. A
+conditional update authorizes settlement only for the current in-flight
+attempt with a lease that expires strictly after the sampled time.
+A later drain can reclaim expired leases up to the attempt limit.
+Destination acknowledgement marks delivery complete. Retry
+responses and destination exceptions schedule another attempt or reach
+terminal failure, and explicit rejection fails immediately. Failed rows and
+finding payloads remain available for inspection.
+
+The outbox provides at-least-once delivery semantics with bounded retries
+and a single logical destination. Acceptance followed by a crash before
+acknowledgement can result in duplicate delivery. The CLI destination is a
+local stdout mock. Snapshot discovery and completion remain independent
+of durable replay. Version 1 and version 2 databases require separate
+paths. [Transactional outbox ADR](../adr/0005-transactional-outbox.md)
+
 ## Local Lambda-compatible processing
 
 `lambda_handler` loads a trusted account-scoped approval file selected by
@@ -364,8 +394,8 @@ Those are the same validators and detectors used for offline scanning.
 The detectors aggregate matching evidence per policy and resource.
 Activity findings keep their provenance, including root activity on the
 same delivery. An evaluated snapshot describes the simulated state at its
-capture time only. The SQLite ledger and both replay modes stay outside
-this lookup path. [Snapshot schema](../snapshot-schema.md) · [Discovery decision](../adr/0004-mocked-resource-state-discovery.md)
+capture time only. Replay runs event checks independently of this lookup
+path. [Snapshot schema](../snapshot-schema.md) · [Discovery decision](../adr/0004-mocked-resource-state-discovery.md)
 
 ## Planned event intake and evaluation
 

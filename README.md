@@ -17,7 +17,10 @@ container runtime.
 - Offline event replay with per-event findings and snapshot requirements.
   Replay deduplicates events within each batch and can use a local SQLite
   ledger to deduplicate across runs.
-- Scan and replay accept legacy and account-scoped IAM approval files.
+- Durable replay commits event status, findings, and outbox records together.
+  An offline mock demonstrates delivery acknowledgements and retries.
+- Scan and ordinary replay accept legacy and account-scoped IAM approval
+  files. Durable replay requires account-scoped approvals.
 - The Lambda-compatible handler requires account-scoped approvals. The
   handler and its mocked EC2 and S3 resource discovery have only been tested
   locally with synthetic events and snapshots.
@@ -78,9 +81,10 @@ example still reports an S3 change that needs a snapshot. Replay exit codes
 are `0` for zero findings, `1` for findings, and `2` for input, approval, or
 usage errors.
 
-Without `--state-db`, replay deduplicates within the input batch. Add
-`--state-db PATH` to reuse a local SQLite ledger across invocations under
-the same replay semantics and trusted approvals.
+By default, replay deduplicates within the input batch. Add
+`--state-db PATH` for a local version 1 ledger, or `--durable-db PATH`
+for a version 2 database with findings and an outbox. Both modes deduplicate
+across invocations under the same replay semantics and trusted approvals.
 
 ### Persistent replay demo
 
@@ -117,6 +121,51 @@ The same two EC2 and S3 records still require resource snapshots on the
 second run. Persistent replay also exits `2` for ledger, context, conflict,
 or evaluation errors. See the [CLI reference](docs/cli.md#persistent-replay)
 for report fields, approval scope, and recovery considerations.
+
+### Durable replay and offline outbox demo
+
+From the repository root, run the mixed batch twice with a fresh database
+and the synthetic account-scoped approvals. Keep `demo_dir` if you want to
+inspect the reports and database afterward.
+
+```sh
+demo_dir=$(mktemp -d /tmp/sentinelops-outbox.XXXXXX)
+db="$demo_dir/durable.sqlite3"
+for run in first second; do
+  replay_exit=0
+  uv run --offline --locked sentinelops replay \
+    --input examples/events/replay/mixed.json \
+    --approvals examples/events/lambda/approvals.json \
+    --durable-db "$db" > "$demo_dir/$run.json" || replay_exit=$?
+  printf '%s replay exit %s\n' "$run" "$replay_exit"
+done
+uv run --offline --locked sentinelops outbox status --db "$db"
+retry_exit=0
+uv run --offline --locked sentinelops outbox drain --db "$db" \
+  --limit 1 --mock retry > "$demo_dir/retry.jsonl" || retry_exit=$?
+printf 'Mock retry exit %s\n' "$retry_exit"
+sleep 5
+uv run --offline --locked sentinelops outbox drain --db "$db" \
+  --limit 10 --mock ack > "$demo_dir/ack.jsonl"
+uv run --offline --locked sentinelops outbox status --db "$db"
+```
+
+The first replay commits 11 events and nine findings and exits `1`.
+The second exits `0` with 11 duplicates and no new findings. Both report
+two pending snapshots. The mock returns a retry response for one delivery.
+After five seconds, the acknowledgement run accepts all nine deliveries,
+including a second attempt with the original delivery ID. The final
+status shows nine acknowledged deliveries. The account-scoped approvals
+leave one more IAM attachment finding than the legacy approvals in the
+earlier demo. All commands run locally.
+
+The outbox uses at-least-once delivery semantics with bounded attempts.
+If a worker stops after destination acceptance and before committing
+the acknowledgement, a later attempt can send the same delivery again. Use the delivery ID
+for destination-side deduplication. Findings remain stored after a
+terminal failure. Use a separate path for version 1 ledgers.
+[CLI reference](docs/cli.md#durable-replay-and-outbox) ·
+[Transactional outbox ADR](docs/adr/0005-transactional-outbox.md)
 
 ## Invoke the Lambda-compatible handler locally
 

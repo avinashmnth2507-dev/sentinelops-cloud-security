@@ -102,10 +102,11 @@ uv run --offline --locked sentinelops replay --input examples/events/replay/malf
 ```
 
 `--input` and `--approvals` are required. `--state-db PATH` enables
-persistent replay. Replay accepts one UTF-8 JSON array, including an
-empty array. Every member is a raw synthetic CloudTrail management record or
-a supported EventBridge envelope. CloudTrail log files with a `Records`
-wrapper and LookupEvents responses are outside this format.
+persistent replay with a version 1 ledger. `--durable-db PATH` enables
+durable replay with findings and an outbox. Replay accepts one UTF-8 JSON
+array, including an empty array. Every member is a raw synthetic CloudTrail
+management record or a supported EventBridge envelope. CloudTrail log files
+with a `Records` wrapper and LookupEvents responses are outside this format.
 
 ### Raw records and envelopes
 
@@ -267,9 +268,74 @@ The ledger commits before the CLI writes the report. A crash or output
 failure after commit can prevent delivery of the findings, and retrying
 against the same ledger suppresses them. Keep the original input and capture
 reports needed for review. Recovering original findings requires re-evaluation
-under the original semantics and approvals, such as a stateless run. Future
-delivery integration needs its own durable recovery design. The ledger
-provides no exactly-once delivery or external notification guarantee.
+under the original semantics and approvals, such as a stateless run. New
+replays can use the version 2 durable mode described below.
+
+### Durable replay and outbox
+
+Use `replay --durable-db PATH` with the same JSON batch format and
+persistent report fields described above. This option requires a trusted
+[account-scoped approval file](approval-schema.md). The whole batch is
+validated before the database is opened. The first run commits event
+status, new findings, and one delivery record per finding in a single
+transaction. A duplicate with the same fingerprint reports its stored
+status and emits no new findings. Conflicting content rejects the whole
+batch. Pending snapshot status survives a restart, and the replay report
+or original batch provides target details.
+
+Use a new path or an existing compatible version 2 database. The
+`--state-db` and `--durable-db` options are mutually exclusive. Existing
+version 1 ledgers retain their original behavior through `--state-db`.
+Starting a new durable database and replaying retained inputs evaluates
+them against the supplied approvals and current detectors. A version 1
+ledger has no stored finding bodies or delivery history to import.
+Replay uses the same exit codes as persistent replay.
+
+```sh
+uv run --offline --locked sentinelops outbox status --db PATH
+uv run --offline --locked sentinelops outbox drain --db PATH --limit 10 --mock ack
+```
+
+`status` prints a JSON object with counts for `pending`, `in_flight`,
+`acknowledged`, and `failed`. Both commands require an existing version 2
+database. `drain` writes one JSON line per mock attempt with the delivery
+ID, attempt number, event key, finding ID, and finding payload. A final JSON
+line reports attempts, acknowledgements, scheduled retries, terminal
+failures, lost leases, and expired final leases. The mock writes to stdout
+locally. Its required `--mock` option selects `ack` (accept), `retry`
+(try again after five seconds), or `reject` (fail immediately).
+`--limit` defaults to 10 and accepts 1 through 1000. It bounds sends and
+separately bounds the number of expired final leases marked failed.
+
+| Exit code | Outbox meaning |
+| --- | --- |
+| `0` | Status succeeded, or the drain had no retry, new terminal failure, or lost lease. It may have found no eligible deliveries. |
+| `1` | The drain scheduled a retry, lost a lease, or marked a delivery failed. |
+| `2` | Usage or database error. A drain can already have emitted earlier attempts and committed their results before a later database error. |
+
+An attempt has a 30-second lease. Run another drain after lease expiration
+to recover interrupted attempts. A drain checks the lease at settlement
+authorization, using time sampled after SQLite acquires its write lock.
+Settlement at the exact expiry boundary is rejected. A transaction
+authorized during the lease can finish committing after it expires.
+Three attempts are allowed, including abandoned claims. A subsequent drain
+records an expired final attempt as a terminal failure. Failed records
+remain visible in status. Use this SQLite query to inspect their finding
+payloads and failure reasons.
+
+```sql
+SELECT o.delivery_id, o.attempt, o.failure_reason, f.finding_id, f.payload
+FROM outbox AS o JOIN findings AS f USING (finding_id)
+WHERE o.state = 'failed'
+ORDER BY o.delivery_id;
+```
+
+Delivery is at least once within the retry policy. A destination may receive
+the same stable delivery ID more than once, and terminal failure can
+end attempts without a confirmed acknowledgement. Durable replay performs
+event checks. The Lambda-compatible handler independently supports mocked
+resource-state discovery. [Offline demo](../README.md#durable-replay-and-offline-outbox-demo) ·
+[Transactional outbox ADR](adr/0005-transactional-outbox.md)
 
 ## Local Lambda invocation
 
